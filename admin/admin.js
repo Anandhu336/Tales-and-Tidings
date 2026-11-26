@@ -253,6 +253,7 @@
       if (p.price != null && !(p.price >= 0)) out.push((p.name || 'A bouquet') + ': the price must be a number, or empty for “Price on request”.');
     });
     if (!d.heroSlides.length) out.push('Keep at least one banner photo.');
+    d.instagramPosts.forEach((x, i) => { if (x.video && !/^https:\/\/(www\.)?instagram\.com\/(.+\/)?(p|reel|reels|tv)\/[\w-]+/.test(x.link || '')) out.push('Instagram strip, photo ' + (i + 1) + ': a video needs the link to its Reel or post, like https://www.instagram.com/reel/…'); });
     return out;
   }
 
@@ -444,13 +445,15 @@
         el('div', { class: 'adm-thumb' }, el('img', { src: listThumb(x.image), alt: '', loading: 'lazy' })),
         el('div', { class: 'adm-row-info grow' },
           field('Link to the Instagram post (optional)', el('input', { type: 'url', value: x.link || '', placeholder: 'https://www.instagram.com/p/…', oninput: e => { x.link = e.target.value.trim(); if (!x.link) delete x.link; changed(); } }), 'In Instagram: ⋯ on the post, then Copy link. Empty: opens the profile.'),
+          el('label', { class: 'adm-check' }, el('input', { type: 'checkbox', checked: !!x.video, onchange: e => { if (e.target.checked) x.video = true; else delete x.video; changed(); } }),
+            'It’s a video (Reel): play it on the website. Use its cover picture as the photo, and paste its link above.'),
           field('Photo description', el('input', { value: x.alt || '', placeholder: 'A cascade bouquet in lavender and blush', oninput: e => { x.alt = e.target.value; changed(); } }))),
         el('div', { class: 'adm-row-act' },
           moveBtns(i, d.instagramPosts.length, 'photo ' + (i + 1), dir => { move(d.instagramPosts, i, dir); draw(); changed(); }),
           el('button', { class: 'adm-link danger', type: 'button', onclick: () => { d.instagramPosts.splice(i, 1); draw(); changed(); } }, 'Remove')))));
     };
     draw();
-    return section('Instagram strip', '“Follow our blooms on Instagram” on the shop shows these (up to ' + MAX + ', four in a row on computers). When Bincy posts something new, add it here and remove the oldest.', list,
+    return section('Instagram strip', '“Follow our blooms on Instagram” on the shop shows these (up to ' + MAX + ', four in a row on computers). When Bincy posts something new, add it here and remove the oldest. For a Reel, add its cover picture, paste its link and tick “It’s a video”.', list,
       el('div', { class: 'adm-card-foot' }, picker('+ Add photos', async (files, btn) => {
         btn.disabled = true;
         for (let k = 0; k < files.length && d.instagramPosts.length < MAX; k++) {

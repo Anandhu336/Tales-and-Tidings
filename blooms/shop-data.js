@@ -48,6 +48,8 @@ window.BLOOMS = {
      Up to 8 photos, in this order. Change them on the admin page whenever Bincy posts something new.
      image: a file in assets/blooms/photos/ (like 'ig-1.jpg') or a web address (photos uploaded on the admin page)
      link:  the Instagram post it opens (leave out to open the profile)
+     video: true for a Reel or video post: the photo shows a play button and the video plays on the page
+            in Instagram's own player (needs the post's link; use the Reel's cover picture as the image)
      alt:   a short description of the photo */
   instagramPosts: [
     { image: 'ig-1.jpg', alt: 'The Lavender Cascade bouquet on Instagram' },

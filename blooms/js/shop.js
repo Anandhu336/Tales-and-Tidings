@@ -108,9 +108,35 @@
     // a file with an extension ('ig-1.jpg') is used as it is; a bare name has -400/-800 sizes; or a web address
     const pic = name => isUrl(name) ? name : /\.\w+$/.test(name || '') ? ASSETS + 'photos/' + name : photo(name, 400);
     const igPost = url => /^https:\/\/(www\.)?instagram\.com\//.test(url || '') ? url : igLink();
+    // a Reel or video post plays here in Instagram's own player: https://www.instagram.com/reel/CODE/ -> .../reel/CODE/embed/
+    const igEmbed = url => { const m = /^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reel|reels|tv)\/([\w-]+)/.exec(url || ''); return m ? 'https://www.instagram.com/' + (m[1] === 'reels' ? 'reel' : m[1]) + '/' + m[2] + '/embed/' : ''; };
     if (Array.isArray(S.instagramPosts) && S.instagramPosts.length && $('bb-ig-row')) {
-      $('bb-ig-row').innerHTML = S.instagramPosts.filter(x => x.image).slice(0, 8).map(x =>
-        '<a href="' + esc(igPost(x.link)) + '"' + ext + '><img src="' + esc(pic(x.image)) + '" width="360" height="450" loading="lazy" alt="' + esc(x.alt || 'A post on the Blooms by Bincy Instagram') + '"></a>').join('');
+      $('bb-ig-row').innerHTML = S.instagramPosts.filter(x => x.image).slice(0, 8).map(x => {
+        const play = x.video && igEmbed(x.link);
+        return '<a href="' + esc(igPost(x.link)) + '"' + ext + (play ? ' class="bb-ig-video" data-embed="' + esc(play) + '" aria-label="Play video: ' + esc(x.alt || 'a Blooms by Bincy Reel') + '"' : '') + '>' +
+          '<img src="' + esc(pic(x.image)) + '" width="360" height="450" loading="lazy" alt="' + esc(x.alt || 'A post on the Blooms by Bincy Instagram') + '">' +
+          (play ? '<span class="bb-play" aria-hidden="true"></span>' : '') + '</a>';
+      }).join('');
+      $('bb-ig-row').addEventListener('click', e => {
+        const a = e.target.closest('.bb-ig-video'); if (!a) return;
+        e.preventDefault(); playReel(a.dataset.embed, a.href, a);
+      });
+    }
+
+    /* the video opens over the page: Instagram's player in a soft frame, with a way out to Instagram itself */
+    function playReel(embed, link, from) {
+      const lb = document.createElement('div');
+      lb.className = 'bb-reel'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true'); lb.setAttribute('aria-label', 'Video from the Blooms by Bincy Instagram');
+      lb.innerHTML = '<div class="bb-reel-box"><button type="button" class="bb-reel-close" aria-label="Close">×</button>' +
+        '<div class="bb-reel-frame"><p class="bb-reel-wait">Loading the video…</p><iframe src="' + esc(embed) + '" title="Instagram video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="eager"></iframe></div>' +
+        '<a class="bb-reel-open" href="' + esc(link) + '"' + ext + '>Open on Instagram ↗</a></div>';
+      document.body.append(lb); document.documentElement.classList.add('bq-noscroll');
+      requestAnimationFrame(() => lb.classList.add('is-open'));
+      const close = () => { document.removeEventListener('keydown', key); lb.remove(); document.documentElement.classList.remove('bq-noscroll'); if (from) from.focus(); };
+      const key = e => { if (e.key === 'Escape') close(); };
+      document.addEventListener('keydown', key);
+      lb.addEventListener('click', e => { if (e.target === lb || e.target.closest('.bb-reel-close')) close(); });
+      lb.querySelector('.bb-reel-close').focus();
     }
     const reviews = (S.reviews || []).filter(r => r.photo);
     if (reviews.length) {
