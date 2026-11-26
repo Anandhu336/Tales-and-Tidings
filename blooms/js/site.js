@@ -2,7 +2,8 @@
    - the Tales & Blooms header (from ../assets/tb/chrome.js, the same one as the home page),
    - the Blooms by Bincy menu under it (logo, NAV below, "Order a bouquet"), which stays at the top while scrolling,
    - the Blooms by Bincy footer, the floating WhatsApp button, and WhatsApp/Instagram links,
-   - orderLink(): where "View & personalise" goes (one place to change when the order pages arrive).
+   - orderLink(): the WhatsApp enquiry for a bouquet (one place to change when the order pages arrive),
+   - card() and the photo helpers, shared by the bouquet grid (js/shop.js) and each bouquet's page (js/bouquet.js).
    Each page has <header id="bb-header"></header> and <footer id="bb-footer"></footer>; this file swaps them for the real ones.
    Shop details come from blooms/shop-data.js, or from the admin page once saved there (js/content.js). */
 (function () {
@@ -26,12 +27,36 @@
   const igLink = TB.igLink;
   const rupees = n => '₹' + Number(n).toLocaleString('en-IN');
 
-  /* "View & personalise". The order pages (choose size, colours, date, deposit) are not built yet,
-     so for now this opens WhatsApp with the bouquet already named. Later: return 'order.html?b=' + p.id */
-  const orderLink = p => waLink('Hello Blooms by Bincy! I would like to personalise No. ' + String(p.no).padStart(2, '0') + ', ' + p.name +
-    ' (from ' + rupees(p.price) + (p.per ? ' ' + p.per : '') + '). Our wedding date is: ');
+  /* the enquiry button on a bouquet's page. The order pages (choose size, colours, date, deposit) are not built yet,
+     so for now this opens WhatsApp with the bouquet already named. */
+  const orderLink = p => waLink('Hello Blooms by Bincy! I would like to ' + (Number.isFinite(p.price) ? 'personalise' : 'ask about') + ' No. ' + String(p.no).padStart(2, '0') + ', ' + p.name +
+    (Number.isFinite(p.price) ? ' (from ' + rupees(p.price) + (p.per ? ' ' + p.per : '') + ')' : '') + '. Our wedding date is: ');
 
-  window.BloomsSite = { waLink, igLink, rupees, orderLink, esc, ASSETS };
+  /* ---------- bouquets: photos, prices and the card used in every grid ---------- */
+  const isUrl = x => /^https:\/\//.test(x || '');
+  // a photo is a name in assets/blooms/photos/ (with -400 and -800 sizes there) or a full web address (uploaded on the admin page)
+  const photo = (name, w) => isUrl(name) ? name : ASSETS + 'photos/' + name + '-' + w + '.jpg';
+  const photoSet = name => isUrl(name) ? '' : photo(name, 400) + ' 400w, ' + photo(name, 800) + ' 800w';
+  // the main photo first, then the extra ones shown on the bouquet's page
+  const photosOf = p => [p.image].concat(p.photos || []).filter(Boolean);
+  const no = n => 'No. ' + String(n).padStart(2, '0');
+  const dots = cs => '<span class="bb-dots">' + (cs || []).map(c => '<span style="background:' + esc(c) + '"></span>').join('') + '</span>';
+  // no price yet: "Price on request", and the page's button starts a WhatsApp enquiry
+  const hasPrice = p => Number.isFinite(p.price);
+  const price = p => hasPrice(p) ? 'From ' + rupees(p.price) + (p.per ? ' <small>' + esc(p.per) + '</small>' : '') : 'Price on request';
+  const productLink = p => 'bouquet.html?b=' + encodeURIComponent(p.id);
+  function card(p) {
+    const href = productLink(p), set = p.image ? photoSet(p.image) : '';
+    const media = p.image
+      ? '<img src="' + esc(photo(p.image, 400)) + '"' + (set ? ' srcset="' + set + '" sizes="(min-width: 981px) 280px, 46vw"' : '') + ' width="400" height="500" loading="lazy" alt="' + esc(p.alt || p.name) + '">'
+      : '<img class="bb-illus" src="' + ASSETS + (p.illus ? 'illus/' + esc(p.illus) : 'icons/blooms-flower.svg') + '" width="400" height="400" loading="lazy" alt="' + (p.illus ? 'Drawing of the ' + esc(p.name) : '') + '"><span class="bb-soon">Photo coming soon</span>';
+    const more = photosOf(p).length > 1 ? '<span class="bb-count" aria-hidden="true">' + photosOf(p).length + ' photos</span>' : '';
+    return '<li class="bb-card"><a class="bb-card-media" href="' + href + '" tabindex="-1" aria-hidden="true">' + (p.tag ? '<span class="bb-tag">' + esc(p.tag) + '</span>' : '') + media + more + '</a>' +
+      '<div class="bb-card-body"><p class="bb-no">' + no(p.no) + ' · ' + esc(p.label) + '</p><h3>' + esc(p.name) + '</h3>' + dots(p.colours) +
+      '<p class="bb-price">' + price(p) + '</p><a class="bb-view" href="' + href + '">View bouquet <span aria-hidden="true">→</span><span class="bb-sr"> the ' + esc(p.name) + '</span></a></div></li>';
+  }
+
+  window.BloomsSite = { waLink, igLink, rupees, orderLink, esc, ASSETS, isUrl, photo, photoSet, photosOf, no, dots, hasPrice, price, productLink, card };
 
   /* signed in to the invitations side in this browser? then the header says "My dashboard" */
   const signedIn = () => { try { const s = JSON.parse(localStorage.getItem('ks.session') || 'null'); return !!(s && s.access_token); } catch (_) { return false; } };

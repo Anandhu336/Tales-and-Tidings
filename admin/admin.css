@@ -188,3 +188,11 @@ body.adm { margin: 0; background: var(--a-paper); color: var(--a-ink); font: 15p
 
 #ks-toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); z-index: 1000; max-width: calc(100vw - 32px); background: var(--a-ink); color: #FFF8EF; padding: .7rem 1.1rem; border-radius: 12px; font: 500 .85rem var(--a-sans); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; }
 #ks-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* the bouquet editor's photos */
+.adm-gallery { display: flex; flex-wrap: wrap; gap: 14px; }
+.adm-gal-item { display: grid; gap: 6px; justify-items: center; position: relative; }
+.adm-gal-item .adm-thumb.big { width: 96px; height: 120px; }
+.adm-gal-item .adm-badge { position: absolute; top: 6px; white-space: nowrap; }
+.adm-gal-act { display: flex; gap: 4px; }
+.adm-gal-act .adm-icon { width: 30px; height: 30px; font-size: .85rem; }

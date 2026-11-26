@@ -7,15 +7,10 @@
   (window.BloomsContent || Promise.resolve()).then(start);
   function start() {
     const S = window.BLOOMS || {};
-    const { esc, rupees, orderLink, waLink, ASSETS } = window.BloomsSite;
+    const { esc, waLink, igLink, ASSETS, isUrl, photo, hasPrice, dots, card, productLink } = window.BloomsSite;
     const $ = id => document.getElementById(id);
     // bouquets marked hidden on the admin page stay out of the shop
     const products = (S.products || []).filter(p => !p.hidden);
-    /* a photo is either a name in assets/blooms/photos/ (which has two sizes there) or a full web address (uploaded on the admin page) */
-    const isUrl = x => /^https:\/\//.test(x || '');
-    const no = n => 'No. ' + String(n).padStart(2, '0');
-    const dots = cs => '<span class="bb-dots">' + (cs || []).map(c => '<span style="background:' + esc(c) + '"></span>').join('') + '</span>';
-    const price = p => 'From ' + rupees(p.price) + (p.per ? ' <small>' + esc(p.per) + '</small>' : '');
     const ext = ' target="_blank" rel="noopener"';
 
     /* ---------- the big photos at the top ---------- */
@@ -77,14 +72,15 @@
 
     /* category icons */
     const cats = $('bb-cats');
-    cats.innerHTML = (S.categories || []).map(c =>
+    // only categories that have bouquets in them (and "All")
+    cats.innerHTML = (S.categories || []).filter(c => c.id === 'all' || products.some(p => p.category === c.id)).map(c =>
       '<button class="bb-cat" type="button" data-cat="' + esc(c.id) + '" aria-pressed="false">' +
       '<img src="' + ASSETS + 'icons/' + esc(c.icon) + '" alt="" width="84" height="84"><span>' + esc(c.name) + '</span></button>').join('');
     cats.addEventListener('click', e => { const b = e.target.closest('.bb-cat'); if (!b) return; state.cat = b.dataset.cat; draw(); });
 
     /* colour-story chips: tap again to show every colour */
     const stories = $('bb-stories');
-    stories.insertAdjacentHTML('beforeend', (S.colourStories || []).map(s =>
+    stories.insertAdjacentHTML('beforeend', (S.colourStories || []).filter(s => products.some(p => (p.stories || []).includes(s.id))).map(s =>
       '<button class="bb-pal" type="button" data-story="' + esc(s.id) + '" aria-pressed="false">' + dots(s.colours) + esc(s.name) + '</button>').join(''));
     stories.addEventListener('click', e => { const b = e.target.closest('.bb-pal'); if (!b) return; state.story = state.story === b.dataset.story ? '' : b.dataset.story; draw(); });
 
@@ -92,22 +88,11 @@
 
     const SORTS = {
       featured: (a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || a.no - b.no,
-      'price-asc': (a, b) => a.price - b.price || a.no - b.no,
-      'price-desc': (a, b) => b.price - a.price || a.no - b.no,
+      // bouquets without a price go last either way
+      'price-asc': (a, b) => (hasPrice(a) ? a.price : Infinity) - (hasPrice(b) ? b.price : Infinity) || a.no - b.no,
+      'price-desc': (a, b) => (hasPrice(b) ? b.price : -1) - (hasPrice(a) ? a.price : -1) || a.no - b.no,
       newest: (a, b) => b.no - a.no
     };
-
-    function card(p) {
-      const href = orderLink(p);
-      const media = isUrl(p.image)
-        ? '<img src="' + esc(p.image) + '" width="400" height="500" loading="lazy" alt="' + esc(p.alt || p.name) + '">'
-        : p.image
-        ? '<img src="' + ASSETS + 'photos/' + esc(p.image) + '-400.jpg" srcset="' + ASSETS + 'photos/' + esc(p.image) + '-400.jpg 400w, ' + ASSETS + 'photos/' + esc(p.image) + '-800.jpg 800w" sizes="(min-width: 981px) 280px, 46vw" width="400" height="500" loading="lazy" alt="' + esc(p.alt || p.name) + '">'
-        : '<img class="bb-illus" src="' + ASSETS + 'illus/' + esc(p.illus) + '" width="400" height="400" loading="lazy" alt="Drawing of the ' + esc(p.name) + '"><span class="bb-soon">Photo coming soon</span>';
-      return '<li class="bb-card"><a class="bb-card-media" href="' + href + '"' + ext + ' tabindex="-1" aria-hidden="true">' + (p.tag ? '<span class="bb-tag">' + esc(p.tag) + '</span>' : '') + media + '</a>' +
-        '<div class="bb-card-body"><p class="bb-no">' + no(p.no) + ' · ' + esc(p.label) + '</p><h3>' + esc(p.name) + '</h3>' + dots(p.colours) +
-        '<p class="bb-price">' + price(p) + '</p><a class="bb-view" href="' + href + '"' + ext + '>View &amp; personalise <span aria-hidden="true">→</span><span class="bb-sr"> the ' + esc(p.name) + '</span></a></div></li>';
-    }
 
     function draw() {
       cats.querySelectorAll('.bb-cat').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cat === state.cat)));
@@ -118,6 +103,34 @@
         .sort(SORTS[state.sort] || SORTS.featured);
       $('bb-grid').innerHTML = list.map(card).join('');
       $('bb-empty').hidden = list.length > 0;
+    }
+    /* ---------- the Instagram strip and "Brides with our blooms" ---------- */
+    // a file with an extension ('ig-1.jpg') is used as it is; a bare name has -400/-800 sizes; or a web address
+    const pic = name => isUrl(name) ? name : /\.\w+$/.test(name || '') ? ASSETS + 'photos/' + name : photo(name, 400);
+    const igPost = url => /^https:\/\/(www\.)?instagram\.com\//.test(url || '') ? url : igLink();
+    if (Array.isArray(S.instagramPosts) && S.instagramPosts.length && $('bb-ig-row')) {
+      $('bb-ig-row').innerHTML = S.instagramPosts.filter(x => x.image).slice(0, 8).map(x =>
+        '<a href="' + esc(igPost(x.link)) + '"' + ext + '><img src="' + esc(pic(x.image)) + '" width="360" height="450" loading="lazy" alt="' + esc(x.alt || 'A post on the Blooms by Bincy Instagram') + '"></a>').join('');
+    }
+    const reviews = (S.reviews || []).filter(r => r.photo);
+    if (reviews.length) {
+      $('bb-reviews').innerHTML = reviews.map(r => {
+        const b = r.bouquet && products.find(p => p.id === r.bouquet);
+        return '<li class="bb-rev"><figure><img src="' + esc(pic(r.photo)) + '" width="400" height="500" loading="lazy" alt="' + esc((r.names ? r.names + ' with their' : 'A couple with their') + ' Blooms by Bincy bouquet') + '">' +
+          '<figcaption>' + (r.quote ? '<blockquote>“' + esc(r.quote) + '”</blockquote>' : '') +
+          (r.names ? '<b>' + esc(r.names) + '</b>' : '') + (r.place ? '<small>' + esc(r.place) + '</small>' : '') +
+          (b ? '<a href="' + productLink(b) + '">Their bouquet: ' + esc(b.name) + ' →</a>' : '') +
+          (r.credit ? '<small class="bb-credit">Photo: ' + esc(r.credit) + '</small>' : '') + '</figcaption></figure></li>';
+      }).join('');
+      $('brides').hidden = false;
+    }
+
+    /* no bouquets in the shop at all yet: hide the filters and say so, with a way to ask */
+    if (!products.length) {
+      document.querySelector('.bb-cats').hidden = true;
+      stories.hidden = true;
+      document.querySelector('.bb-sort').hidden = true;
+      $('bb-empty').innerHTML = 'New bouquets are on their way. <a href="' + waLink() + '"' + ext + '>Message Bincy on WhatsApp</a> to ask about a bouquet for your day.';
     }
     draw();
 

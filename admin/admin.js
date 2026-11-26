@@ -40,7 +40,7 @@
   const cardThumb = p => isUrl(p.image) ? p.image : p.image ? PHOTOS + p.image + '-400.jpg' : p.illus ? ILLUS + p.illus : '';
   const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   // the drawings that come with the site, for bouquets without a photo
-  const DRAWINGS = [...new Set((BUILT_IN.products || []).map(p => p.illus).filter(Boolean))];
+  const DRAWINGS = ['ivory-garden-round.svg', 'blush-romance-bridal.svg', 'bridesmaid-posy-trio.svg', 'little-bloom-basket.svg', 'bride-and-groom-set.svg', 'baptism-blessing-set.svg', 'dusty-blue-cascade.svg'];
   let fid = 0;
 
   const shell = (...kids) => { root.textContent = ''; root.append(...kids); };
@@ -81,9 +81,11 @@
     const { blob, w, h } = await shrink(file, maxW);
     return { url: await B.upload(blob, 'blooms/' + Date.now().toString(36) + '-' + B.newId() + '.jpg', 'image/jpeg'), w, h };
   };
-  /* a hidden file picker opened by a normal button */
-  const picker = (label, onFile, cls) => {
-    const input = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { const f = input.files[0]; input.value = ''; if (f) onFile(f, btn); } });
+  /* a hidden file picker opened by a normal button. many: pick several photos at once (onFile gets a list) */
+  const picker = (label, onFile, cls, many) => {
+    const input = el('input', { type: 'file', accept: 'image/*', hidden: true, multiple: !!many, onchange: () => {
+      const fs = [...input.files]; input.value = ''; if (fs.length) onFile(many ? fs : fs[0], btn);
+    } });
     const btn = el('button', { class: 'adm-btn ' + (cls || ''), type: 'button', onclick: () => input.click() }, label);
     return el('span', {}, btn, input);
   };
@@ -173,7 +175,7 @@
       head('Welcome back', 'Tales & Tidings invitations and Blooms by Bincy bouquets, managed in one place.'),
       stats,
       el('div', { class: 'adm-tiles' },
-        tile('#bouquets', 'Blooms by Bincy', 'Bouquets', 'Bouquets and prices, blocked wedding dates, banner photos, WhatsApp number and colour stories.', 'Manage bouquets →'),
+        tile('#bouquets', 'Blooms by Bincy', 'Bouquets', 'Bouquets and prices, real-wedding photos, the Instagram strip, blocked dates, banner photos and the WhatsApp number.', 'Manage bouquets →'),
         tile('#invitations', 'Tales & Tidings', 'Invitations', 'Every published invitation page: search by name or email, open one, or remove it.', 'See invitation pages →')),
       el('div', { class: 'adm-links' }, el('a', ext(SITE), 'Open the home page ↗'), el('a', ext(SITE + 'blooms/'), 'Open the bouquet shop ↗')));
     try {
@@ -194,9 +196,10 @@
 
   async function loadShop() {
     const [saved, info] = await Promise.all([rpc('get_content', { p_key: 'blooms' }), rpc('admin_content_info', { p_key: 'blooms' }).catch(() => [])]);
-    const fromDb = !!(saved && Array.isArray(saved.products));
+    // same rule as the shop (blooms/js/content.js): the newer of the saved copy and blooms/shop-data.js wins
+    const fromDb = !!(saved && Array.isArray(saved.products) && String(saved.savedAt || '') > String(BUILT_IN.editedAt || ''));
     const data = Object.assign(u.clone(BUILT_IN), fromDb ? saved : {});
-    ['heroSlides', 'products', 'colourStories', 'categories', 'blockedDates'].forEach(k => { if (!Array.isArray(data[k])) data[k] = []; });
+    ['heroSlides', 'products', 'colourStories', 'categories', 'blockedDates', 'instagramPosts', 'reviews'].forEach(k => { if (!Array.isArray(data[k])) data[k] = []; });
     data.products.sort((a, b) => a.no - b.no).forEach((p, i) => { p.no = i + 1; });
     shop = { data, savedJson: JSON.stringify(data), info: (info && info[0]) || null, fromDb };
   }
@@ -217,7 +220,7 @@
     const d = shop.data;
     main.append(
       head('Bouquets', 'Blooms by Bincy. Your changes show on the shop when you press Save changes.', el('a', Object.assign({ class: 'adm-btn' }, ext(SITE + 'blooms/')), 'Open the shop ↗')),
-      ...[productsCard(d), datesCard(d), heroCard(d), detailsCard(d), storiesCard(d), categoriesCard(d), resetCard(), saveBar()].filter(Boolean));
+      ...[productsCard(d), reviewsCard(d), instagramCard(d), datesCard(d), heroCard(d), detailsCard(d), storiesCard(d), categoriesCard(d), resetCard(), saveBar()].filter(Boolean));
   }
 
   function saveBar() {
@@ -247,7 +250,7 @@
     if (!(Number.isFinite(d.leadDays) && d.leadDays >= 0 && d.leadDays <= 365)) out.push('Book at least: a number of days from 0 to 365.');
     d.products.forEach(p => {
       if (!String(p.name || '').trim()) out.push('A bouquet has no name.');
-      if (!(p.price >= 0)) out.push((p.name || 'A bouquet') + ': the price must be a number.');
+      if (p.price != null && !(p.price >= 0)) out.push((p.name || 'A bouquet') + ': the price must be a number, or empty for “Price on request”.');
     });
     if (!d.heroSlides.length) out.push('Keep at least one banner photo.');
     return out;
@@ -258,6 +261,8 @@
     if (bad.length) { alert('Please fix this first:\n\n• ' + bad.join('\n• ')); return; }
     bar.save.disabled = true; bar.update('Saving…');
     try {
+      d.savedAt = new Date().toISOString();
+      d.editedAt = BUILT_IN.editedAt;
       const t = await rpc('admin_save_content', { p_key: 'blooms', p_data: d });
       shop.savedJson = JSON.stringify(d); shop.fromDb = true;
       shop.info = { updated_at: t || new Date().toISOString(), updated_by_email: (B.user() || {}).email || '' };
@@ -275,7 +280,7 @@
         el('div', { class: 'adm-thumb arch' + (p.image ? '' : ' is-drawing') }, cardThumb(p) ? el('img', { src: cardThumb(p), alt: '', loading: 'lazy' }) : null),
         el('div', { class: 'adm-row-info' },
           el('b', {}, p.name || 'Untitled'),
-          el('small', {}, 'No. ' + pad(p.no) + (p.label ? ' · ' + p.label : '') + ' · from ' + rupees(p.price) + (p.per ? ' ' + p.per : '')),
+          el('small', {}, 'No. ' + pad(p.no) + (p.label ? ' · ' + p.label : '') + ' · ' + (Number.isFinite(p.price) ? 'from ' + rupees(p.price) + (p.per ? ' ' + p.per : '') : 'price on request')),
           el('span', { class: 'adm-badges' }, p.featured ? el('span', { class: 'adm-badge' }, 'Featured') : null, p.hidden ? el('span', { class: 'adm-badge muted' }, 'Hidden') : null, p.image ? null : el('span', { class: 'adm-badge muted' }, 'No photo yet'))),
         el('div', { class: 'adm-row-act' },
           moveBtns(i, d.products.length, p.name, dir => { move(d.products, i, dir); renumber(); draw(); changed(); }),
@@ -313,20 +318,34 @@
       el('input', { type: 'checkbox', checked: f.stories.includes(s.id), onchange: e => { f.stories = e.target.checked ? [...new Set(f.stories.concat(s.id))] : f.stories.filter(x => x !== s.id); } }),
       el('span', { class: 'adm-mini-dots' }, (s.colours || []).map(c => el('i', { style: 'background:' + c }))), s.name)));
 
+    /* the photos: the first is on the card in the shop, all of them are in the gallery on the bouquet's own page */
+    const gal = [f.image].concat(f.photos || []).filter(Boolean);
+    const thumbOf = x => isUrl(x) ? x : PHOTOS + x + '-400.jpg';
     const photo = el('div', { class: 'adm-photo' }), done = el('button', { class: 'adm-btn solid', type: 'submit' }, isNew ? 'Add bouquet' : 'Done');
     const drawing = el('select', { onchange: e => { f.illus = e.target.value; drawPhoto(); } }, DRAWINGS.map(x => el('option', { value: x, selected: x === f.illus }, x.replace(/\.svg$/, '').replace(/-/g, ' '))));
     const drawPhoto = () => {
       photo.textContent = '';
-      photo.append(el('div', { class: 'adm-thumb arch big' + (f.image ? '' : ' is-drawing') }, cardThumb(f) ? el('img', { src: cardThumb(f), alt: '' }) : null),
+      photo.append(
+        el('div', { class: 'adm-gallery' }, gal.length ? gal.map((x, i) => el('div', { class: 'adm-gal-item' },
+          el('div', { class: 'adm-thumb arch big' }, el('img', { src: thumbOf(x), alt: '' })),
+          i === 0 ? el('span', { class: 'adm-badge' }, 'On the card') : null,
+          el('div', { class: 'adm-gal-act' },
+            el('button', { class: 'adm-icon', type: 'button', 'aria-label': 'Move photo ' + (i + 1) + ' earlier', disabled: i === 0, onclick: () => { move(gal, i, -1); drawPhoto(); } }, '←'),
+            el('button', { class: 'adm-icon', type: 'button', 'aria-label': 'Move photo ' + (i + 1) + ' later', disabled: i === gal.length - 1, onclick: () => { move(gal, i, 1); drawPhoto(); } }, '→'),
+            el('button', { class: 'adm-icon', type: 'button', 'aria-label': 'Remove photo ' + (i + 1), onclick: () => { gal.splice(i, 1); drawPhoto(); } }, '×'))))
+          : el('div', { class: 'adm-thumb arch big is-drawing' }, el('img', { src: cardThumb(f), alt: '' }))),
         el('div', { class: 'adm-photo-act' },
-          el('p', { class: 'adm-help' }, f.image ? 'Shown on the card in the shop.' : 'No photo yet: the shop shows the drawing with “Photo coming soon”.'),
-          picker(f.image ? 'Change photo' : 'Upload a photo', async (file, btn) => {
-            btn.disabled = done.disabled = true; btn.textContent = 'Uploading…';
-            try { f.image = (await uploadPhoto(file, 1000)).url; } catch (e) { u.toast(e.message); }
+          el('p', { class: 'adm-help' }, gal.length ? 'The first photo is on the card in the shop; all of them are on the bouquet’s own page. Use the arrows to change the order.'
+            : 'No photo yet: the shop shows the drawing with “Photo coming soon”.'),
+          picker(gal.length ? '+ Add more photos' : 'Upload photos', async (files, btn) => {
+            btn.disabled = done.disabled = true;
+            for (let k = 0; k < files.length; k++) {
+              btn.textContent = 'Uploading ' + (k + 1) + ' of ' + files.length + '…';
+              try { gal.push((await uploadPhoto(files[k], 1200)).url); } catch (e) { u.toast(e.message); }
+            }
             done.disabled = false; drawPhoto();
-          }),
-          f.image ? el('button', { class: 'adm-link', type: 'button', onclick: () => { f.image = ''; drawPhoto(); } }, 'Remove photo') : null,
-          f.image ? null : field('Drawing', drawing)));
+          }, '', true),
+          gal.length ? null : field('Drawing', drawing)));
     };
     drawPhoto();
 
@@ -335,12 +354,15 @@
     const close = () => { dlg.close(); dlg.remove(); };
     dlg.append(el('form', { class: 'adm-form', novalidate: true, onsubmit: e => {
       e.preventDefault();
-      const name = String(f.name || '').trim(), price = Number(f.price);
+      const name = String(f.name || '').trim(), noPrice = f.price == null || String(f.price).trim() === '', price = Number(f.price);
       if (!name) { msg.textContent = 'Please give the bouquet a name.'; msg.className = 'adm-msg err'; return; }
-      if (f.price === '' || !(price >= 0)) { msg.textContent = 'Please enter the starting price as a number, like 3500.'; msg.className = 'adm-msg err'; return; }
-      const out = Object.assign({}, f, { name, price, label: String(f.label || '').trim() || (cats.find(c => c[0] === f.category) || [, ''])[1].replace(/ \(.*$/, '') });
-      ['per', 'tag', 'alt', 'image', 'illus'].forEach(k => { out[k] = String(out[k] || '').trim(); if (!out[k]) delete out[k]; });
+      if (!noPrice && !(price >= 0)) { msg.textContent = 'Please enter the starting price as a number, like 3500, or leave it empty.'; msg.className = 'adm-msg err'; return; }
+      f.image = gal[0] || ''; f.photos = gal.slice(1);
+      const out = Object.assign({}, f, { name, price: noPrice ? null : price, label: String(f.label || '').trim() || (cats.find(c => c[0] === f.category) || [, ''])[1].replace(/ \(.*$/, '') });
+      if (!out.photos.length) delete out.photos;
+      ['per', 'tag', 'alt', 'image', 'illus', 'description'].forEach(k => { out[k] = String(out[k] || '').trim(); if (!out[k]) delete out[k]; });
       ['featured', 'hidden'].forEach(k => { if (!out[k]) delete out[k]; });
+      if (out.price == null) { delete out.price; delete out.per; }
       if (isNew) { out.id = uniqueId(name, d.products.map(x => x.id)); out.no = d.products.length + 1; d.products.push(out); }
       else { Object.keys(p).forEach(k => delete p[k]); Object.assign(p, out); }
       close(); redraw(); changed();
@@ -348,14 +370,15 @@
       // the heading takes the focus when the editor opens, so a phone keyboard does not pop up straight away
       el('div', { class: 'adm-dialog-head' }, el('h2', { tabindex: '-1', autofocus: true }, isNew ? 'Add a bouquet' : 'Edit bouquet'), el('button', { class: 'adm-icon', type: 'button', 'aria-label': 'Close', onclick: close }, '×')),
       field('Name', inp('name', { required: true, placeholder: 'The Lavender Cascade' })),
+      field('Description (optional)', el('textarea', { rows: '3', placeholder: 'A flowing cascade in lavender and blush…', oninput: e => { f.description = e.target.value; } }, f.description || ''), 'Shown on the bouquet’s own page'),
       el('div', { class: 'adm-2col' },
-        field('Starting price (₹)', inp('price', { type: 'number', min: '0', step: '50', inputmode: 'numeric', placeholder: '3500' }), 'Shown as “From ₹…”'),
+        field('Starting price (₹, optional)', inp('price', { type: 'number', min: '0', step: '50', inputmode: 'numeric', placeholder: 'Leave empty' }), 'Empty: the shop shows “Price on request” and a WhatsApp button'),
         field('After the price (optional)', inp('per', { placeholder: 'each' }))),
       el('div', { class: 'adm-2col' },
         field('Category', category, 'Which round icon shows it'),
         field('Type on the card', inp('label', { placeholder: 'Cascade' }), 'Shown after the No.')),
-      field('Photo', photo),
-      field('Photo description (optional)', inp('alt', { placeholder: 'A cascade bouquet with plum and ivory roses' }), 'Read out to people who cannot see the photo'),
+      field('Photos', photo),
+      field('Main photo description (optional)', inp('alt', { placeholder: 'A cascade bouquet with plum and ivory roses' }), 'Read out to people who cannot see the photo'),
       field('Colour dots on the card', colours),
       field('Colour stories it appears under', stories),
       el('div', { class: 'adm-2col' },
@@ -373,6 +396,70 @@
         el('span', { class: 'adm-row-act' }, el('button', { class: 'adm-btn', type: 'button', onclick: close }, 'Cancel'), done))));
     dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
     document.body.append(dlg); dlg.showModal();
+  }
+
+  // a photo in these lists: a web address (uploaded here), a file with an extension ('ig-1.jpg') or a bare name with -400/-800 sizes
+  const listThumb = x => isUrl(x) ? x : /\.\w+$/.test(x || '') ? PHOTOS + x : PHOTOS + x + '-400.jpg';
+
+  /* "Brides with our blooms": real couples with their bouquets */
+  function reviewsCard(d) {
+    const list = el('div', { class: 'adm-list' });
+    const draw = () => {
+      list.textContent = '';
+      if (!d.reviews.length) list.append(el('p', { class: 'adm-help' }, 'None yet, so the section is hidden on the shop. Add a couple’s photo to show it.'));
+      d.reviews.forEach((r, i) => {
+        const inp = (k, label, ph, hint) => field(label, el('input', { value: r[k] || '', placeholder: ph, oninput: e => { r[k] = e.target.value; if (!r[k]) delete r[k]; changed(); } }), hint);
+        list.append(el('div', { class: 'adm-row' },
+          el('div', { class: 'adm-thumb big' }, el('img', { src: listThumb(r.photo), alt: '', loading: 'lazy' })),
+          el('div', { class: 'adm-row-info grow' },
+            el('div', { class: 'adm-2col' }, inp('names', 'Names', 'Anu & Joel'), inp('place', 'Place and month (optional)', 'Adimali · May 2026')),
+            field('Their words (optional)', el('textarea', { rows: '2', placeholder: 'The bouquet was exactly the colours of my saree!', oninput: e => { r.quote = e.target.value; if (!r.quote) delete r.quote; changed(); } }, r.quote || '')),
+            el('div', { class: 'adm-2col' },
+              field('Their bouquet (optional)', el('select', { onchange: e => { if (e.target.value) r.bouquet = e.target.value; else delete r.bouquet; changed(); } },
+                el('option', { value: '' }, '—'), d.products.map(p => el('option', { value: p.id, selected: p.id === r.bouquet }, p.name)))),
+              inp('credit', 'Photographer (optional)', '123 Wedding Studio', 'Shown as “Photo: …”'))),
+          el('div', { class: 'adm-row-act' },
+            moveBtns(i, d.reviews.length, 'couple ' + (i + 1), dir => { move(d.reviews, i, dir); draw(); changed(); }),
+            el('button', { class: 'adm-link danger', type: 'button', onclick: () => { if (!confirm('Remove this couple from the section?')) return; d.reviews.splice(i, 1); draw(); changed(); } }, 'Remove'))));
+      });
+    };
+    draw();
+    return section('Brides with our blooms', 'A small section of real couples holding Bincy’s bouquets. Only add photos and words the couple (and their photographer) are happy to share.', list,
+      el('div', { class: 'adm-card-foot' }, picker('+ Add a couple’s photo', async (files, btn) => {
+        btn.disabled = true;
+        for (let k = 0; k < files.length; k++) {
+          btn.textContent = 'Uploading ' + (k + 1) + ' of ' + files.length + '…';
+          try { d.reviews.push({ photo: (await uploadPhoto(files[k], 1000)).url }); } catch (e) { u.toast(e.message); }
+        }
+        btn.disabled = false; btn.textContent = '+ Add a couple’s photo'; draw(); changed();
+      }, '', true)));
+  }
+
+  /* the Instagram strip, picked by hand: a photo and the post it opens */
+  function instagramCard(d) {
+    const list = el('div', { class: 'adm-list' }), MAX = 8;
+    const draw = () => {
+      list.textContent = '';
+      d.instagramPosts.forEach((x, i) => list.append(el('div', { class: 'adm-row' },
+        el('div', { class: 'adm-thumb' }, el('img', { src: listThumb(x.image), alt: '', loading: 'lazy' })),
+        el('div', { class: 'adm-row-info grow' },
+          field('Link to the Instagram post (optional)', el('input', { type: 'url', value: x.link || '', placeholder: 'https://www.instagram.com/p/…', oninput: e => { x.link = e.target.value.trim(); if (!x.link) delete x.link; changed(); } }), 'In Instagram: ⋯ on the post, then Copy link. Empty: opens the profile.'),
+          field('Photo description', el('input', { value: x.alt || '', placeholder: 'A cascade bouquet in lavender and blush', oninput: e => { x.alt = e.target.value; changed(); } }))),
+        el('div', { class: 'adm-row-act' },
+          moveBtns(i, d.instagramPosts.length, 'photo ' + (i + 1), dir => { move(d.instagramPosts, i, dir); draw(); changed(); }),
+          el('button', { class: 'adm-link danger', type: 'button', onclick: () => { d.instagramPosts.splice(i, 1); draw(); changed(); } }, 'Remove')))));
+    };
+    draw();
+    return section('Instagram strip', '“Follow our blooms on Instagram” on the shop shows these (up to ' + MAX + ', four in a row on computers). When Bincy posts something new, add it here and remove the oldest.', list,
+      el('div', { class: 'adm-card-foot' }, picker('+ Add photos', async (files, btn) => {
+        btn.disabled = true;
+        for (let k = 0; k < files.length && d.instagramPosts.length < MAX; k++) {
+          btn.textContent = 'Uploading ' + (k + 1) + ' of ' + files.length + '…';
+          try { d.instagramPosts.unshift({ image: (await uploadPhoto(files[k], 900)).url, alt: '' }); } catch (e) { u.toast(e.message); }
+        }
+        if (d.instagramPosts.length >= MAX) u.toast('The strip holds ' + MAX + ' photos. Remove one to add another.');
+        btn.disabled = false; btn.textContent = '+ Add photos'; draw(); changed();
+      }, '', true), el('small', { class: 'adm-help' }, 'New photos go first. Tip: save the photo from Instagram or use the original from your phone.')));
   }
 
   /* wedding dates */
