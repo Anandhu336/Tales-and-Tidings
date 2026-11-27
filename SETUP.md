@@ -88,7 +88,7 @@ Set it up once:
 
 To add another admin later, run step 3 again with their email. To remove one: `delete from public.admins where user_id = (select id from auth.users where email = 'them@example.com');`
 
-Until something is saved on the admin page, the shop uses the built-in list in `blooms/shop-data.js`. After the first save, the admin page is where bouquets are changed (editing the file then only matters if you press **Go back to the built-in list** on the admin page). Bouquet photos uploaded on the admin page are made smaller first and stored in Supabase Storage, in `media/blooms/`.
+Until something is saved on the admin page, the shop uses the built-in list in `blooms/shop-data.js`. After the first save, the admin page is where bouquets are changed (editing the file then only matters if you press **Go back to the built-in list** on the admin page). Bouquet photos uploaded on the admin page are made smaller first and stored in Supabase Storage, in `media/blooms/`. Reel videos for the Instagram strip go in their own `shop` folder, which only admins can upload to (up to 50 MB each). If you set up the admin page before videos were added, run `supabase/admin.sql` again: it is safe to run more than once.
 
 ## Good to know
 

@@ -81,9 +81,52 @@
     const { blob, w, h } = await shrink(file, maxW);
     return { url: await B.upload(blob, 'blooms/' + Date.now().toString(36) + '-' + B.newId() + '.jpg', 'image/jpeg'), w, h };
   };
-  /* a hidden file picker opened by a normal button. many: pick several photos at once (onFile gets a list) */
-  const picker = (label, onFile, cls, many) => {
-    const input = el('input', { type: 'file', accept: 'image/*', hidden: true, multiple: !!many, onchange: () => {
+  /* Reel videos go to their own storage folder ('shop', only admins can upload: supabase/admin.sql, part 5).
+     Uploaded as they are (no shrinking in the browser), so up to 50 MB; shows progress as it goes. */
+  const VIDEO_MAX = 50 * 1024 * 1024;
+  function uploadVideo(file, onPct) {
+    return new Promise((res, rej) => {
+      if (!/^video\/(mp4|quicktime|webm)$/.test(file.type || '')) return rej(new Error('Please choose an MP4 or MOV video.'));
+      if (file.size > VIDEO_MAX) return rej(new Error('That video is ' + Math.round(file.size / 1048576) + ' MB. Please use one under 50 MB (a shorter clip, or save it at 720p).'));
+      B.fresh().then(() => {
+        const s = B.session(), ext = file.type === 'video/quicktime' ? 'mov' : file.type === 'video/webm' ? 'webm' : 'mp4';
+        const path = 'videos/' + Date.now().toString(36) + '-' + B.newId() + '.' + ext;
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', base() + '/storage/v1/object/shop/' + path);
+        xhr.setRequestHeader('apikey', key()); xhr.setRequestHeader('Authorization', 'Bearer ' + (s ? s.access_token : key()));
+        xhr.setRequestHeader('Content-Type', file.type); xhr.setRequestHeader('x-upsert', 'false');
+        xhr.upload.onprogress = e => { if (e.lengthComputable && onPct) onPct(Math.round(e.loaded / e.total * 100)); };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) return res(base() + '/storage/v1/object/public/shop/' + path);
+          let m = ''; try { m = JSON.parse(xhr.responseText).message || ''; } catch (_) {}
+          rej(new Error(/bucket not found/i.test(m) ? 'Video storage is not set up yet: run supabase/admin.sql again in Supabase (SETUP.md, the admin page).'
+            : /mime|type/i.test(m) ? 'This video type is not allowed. Use MP4 or MOV.'
+            : /size|large|exceed/i.test(m) ? 'That video is too large. Please use one under 50 MB.' : m || 'The upload failed (' + xhr.status + ').'));
+        };
+        xhr.onerror = () => rej(new Error('The upload failed. Check the internet connection and try again.'));
+        xhr.send(file);
+      }, rej);
+    });
+  }
+  /* a cover picture taken from about a second into the video (null if this browser cannot read the video, e.g. some .mov files) */
+  const videoCover = file => new Promise(res => {
+    const v = document.createElement('video'); let over = false;
+    const done = b => { if (over) return; over = true; URL.revokeObjectURL(v.src); res(b); };
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(file);
+    v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 3) / 3); };
+    v.onseeked = () => {
+      try {
+        const k = Math.min(1, 900 / v.videoWidth), c = document.createElement('canvas');
+        c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(done, 'image/jpeg', 0.85);
+      } catch (_) { done(null); }
+    };
+    v.onerror = () => done(null); setTimeout(() => done(null), 15000);
+  });
+
+  /* a hidden file picker opened by a normal button. many: pick several at once (onFile gets a list). accept: videos instead of photos */
+  const picker = (label, onFile, cls, many, accept) => {
+    const input = el('input', { type: 'file', accept: accept || 'image/*', hidden: true, multiple: !!many, onchange: () => {
       const fs = [...input.files]; input.value = ''; if (fs.length) onFile(many ? fs : fs[0], btn);
     } });
     const btn = el('button', { class: 'adm-btn ' + (cls || ''), type: 'button', onclick: () => input.click() }, label);
@@ -253,7 +296,6 @@
       if (p.price != null && !(p.price >= 0)) out.push((p.name || 'A bouquet') + ': the price must be a number, or empty for “Price on request”.');
     });
     if (!d.heroSlides.length) out.push('Keep at least one banner photo.');
-    d.instagramPosts.forEach((x, i) => { if (x.video && !/^https:\/\/(www\.)?instagram\.com\/(.+\/)?(p|reel|reels|tv)\/[\w-]+/.test(x.link || '')) out.push('Instagram strip, photo ' + (i + 1) + ': a video needs the link to its Reel or post, like https://www.instagram.com/reel/…'); });
     return out;
   }
 
@@ -445,15 +487,27 @@
         el('div', { class: 'adm-thumb' }, el('img', { src: listThumb(x.image), alt: '', loading: 'lazy' })),
         el('div', { class: 'adm-row-info grow' },
           field('Link to the Instagram post (optional)', el('input', { type: 'url', value: x.link || '', placeholder: 'https://www.instagram.com/p/…', oninput: e => { x.link = e.target.value.trim(); if (!x.link) delete x.link; changed(); } }), 'In Instagram: ⋯ on the post, then Copy link. Empty: opens the profile.'),
-          el('label', { class: 'adm-check' }, el('input', { type: 'checkbox', checked: !!x.video, onchange: e => { if (e.target.checked) x.video = true; else delete x.video; changed(); } }),
-            'It’s a video (Reel): play it on the website. Use its cover picture as the photo, and paste its link above.'),
+          el('div', { class: 'adm-field' }, el('label', {}, 'Video (for a Reel)'),
+            x.videoFile ? el('div', { class: 'adm-inline' }, el('span', { class: 'adm-badge' }, 'Video added: it plays on the website'),
+                el('button', { class: 'adm-link danger', type: 'button', onclick: () => { delete x.videoFile; delete x.video; draw(); changed(); } }, 'Remove video'))
+              : picker('Upload the video', async (file, btn) => {
+                btn.disabled = true;
+                try { x.videoFile = await uploadVideo(file, p => { btn.textContent = 'Uploading… ' + p + '%'; }); x.video = true; } catch (e) { u.toast(e.message); }
+                draw(); changed();
+              }, 'small', false, 'video/mp4,video/quicktime,video/webm'),
+            el('small', {}, 'MP4 or MOV, up to 50 MB. It plays on the website in its own player; the photo is its cover.')),
           field('Photo description', el('input', { value: x.alt || '', placeholder: 'A cascade bouquet in lavender and blush', oninput: e => { x.alt = e.target.value; changed(); } }))),
         el('div', { class: 'adm-row-act' },
           moveBtns(i, d.instagramPosts.length, 'photo ' + (i + 1), dir => { move(d.instagramPosts, i, dir); draw(); changed(); }),
+          picker(x.videoFile ? 'Change cover' : 'Change photo', async (file, btn) => {
+            btn.disabled = true; btn.textContent = 'Uploading…';
+            try { x.image = (await uploadPhoto(file, 900)).url; } catch (e) { u.toast(e.message); }
+            draw(); changed();
+          }, 'small'),
           el('button', { class: 'adm-link danger', type: 'button', onclick: () => { d.instagramPosts.splice(i, 1); draw(); changed(); } }, 'Remove')))));
     };
     draw();
-    return section('Instagram strip', '“Follow our blooms on Instagram” on the shop shows these (up to ' + MAX + ', four in a row on computers). When Bincy posts something new, add it here and remove the oldest. For a Reel, add its cover picture, paste its link and tick “It’s a video”.', list,
+    return section('Instagram strip', '“Follow our blooms on Instagram” on the shop shows these (up to ' + MAX + ', four in a row on computers). When Bincy posts something new, add it here and remove the oldest. For a Reel, use “+ Add a video”: it plays on the website in a clean player.', list,
       el('div', { class: 'adm-card-foot' }, picker('+ Add photos', async (files, btn) => {
         btn.disabled = true;
         for (let k = 0; k < files.length && d.instagramPosts.length < MAX; k++) {
@@ -462,7 +516,21 @@
         }
         if (d.instagramPosts.length >= MAX) u.toast('The strip holds ' + MAX + ' photos. Remove one to add another.');
         btn.disabled = false; btn.textContent = '+ Add photos'; draw(); changed();
-      }, '', true), el('small', { class: 'adm-help' }, 'New photos go first. Tip: save the photo from Instagram or use the original from your phone.')));
+      }, '', true),
+      picker('+ Add a video', async (file, btn) => {
+        if (d.instagramPosts.length >= MAX) return u.toast('The strip holds ' + MAX + '. Remove one to add another.');
+        btn.disabled = true;
+        try {
+          const cover = await videoCover(file);
+          const url = await uploadVideo(file, p => { btn.textContent = 'Uploading video… ' + p + '%'; });
+          btn.textContent = 'Saving the cover…';
+          const image = cover ? (await uploadPhoto(cover, 900)).url : 'ig-1.jpg';
+          d.instagramPosts.unshift({ image, videoFile: url, video: true, alt: '' });
+          if (!cover) u.toast('Video added. This browser could not take a cover picture from it, so use “Change cover” or replace it with a photo.');
+        } catch (e) { u.toast(e.message); }
+        btn.disabled = false; btn.textContent = '+ Add a video'; draw(); changed();
+      }, '', false, 'video/mp4,video/quicktime,video/webm'),
+      el('small', { class: 'adm-help' }, 'New ones go first. For a Reel, use the video saved on the phone (in Instagram: ⋯ on your Reel, then Save/Download), MP4 or MOV up to 50 MB.')));
   }
 
   /* wedding dates */
