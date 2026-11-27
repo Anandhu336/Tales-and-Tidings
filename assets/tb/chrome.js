@@ -63,8 +63,8 @@
           '<p class="tb-family"><b>Tales &amp; Tidings</b> digital invitations<br><b>Blooms by Bincy</b> handmade bouquets</p>' +
         '</div>' +
         '<div><h4>Invitations</h4>' + a(base + '#/invitations', 'Wedding invitations') + a(base + '#/letters', 'Birthdays and letters') + a(base + '#/how', 'How it works') + a(base + '#/account', 'Sign in / My dashboard') + '</div>' +
-        '<div><h4>Bouquets</h4>' + a(base + 'blooms/', 'Our bouquets') + a(base + 'blooms/how-to-order.html', 'How to order') + a(waLink(), 'Order on WhatsApp', true) + a(igLink(), '@' + (s.instagram || 'blooms_by_bincy'), true) + '</div>' +
-        '<div><h4>Help</h4>' + a(base + '#/packages', 'Wedding packages') + a(base + '#/faq', 'FAQ') + a(base + 'blooms/contact.html', 'Contact') + '</div>' +
+        '<div><h4>Bouquets</h4>' + a(base + 'blooms/', 'Our bouquets') + a(base + 'blooms/#how', 'How to order') + a(waLink(), 'Order on WhatsApp', true) + a(igLink(), '@' + (s.instagram || 'blooms_by_bincy'), true) + '</div>' +
+        '<div><h4>Help</h4>' + a(base + '#/packages', 'Wedding packages') + a(base + '#/faq', 'FAQ') + a(waLink(), 'Contact', true) + '</div>' +
       '</div>' +
       '<div class="tb-in tb-foot-base"><span>© ' + new Date().getFullYear() + ' Tales &amp; Blooms</span><span>Made with love in Kerala</span></div>';
     return f;

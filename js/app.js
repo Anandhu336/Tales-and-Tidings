@@ -197,7 +197,7 @@
       el('h2', {}, 'Bouquets for your big day'),
       el('p', {}, 'Handmade bouquets for Kerala Christian weddings, made to order in Adimali, Idukki, in the colours of your day.'),
       el('div', { class: 'lpb-cta' }, el('a', { class: 'lpb-btn', href: BLOOMS_URL }, 'See the bouquets'),
-        el('a', { class: 'lpb-link', href: BLOOMS_URL + 'how-to-order.html' }, 'How to order'))),
+        el('a', { class: 'lpb-link', href: BLOOMS_URL + '#how' }, 'How to order'))),
     el('ul', { class: 'lpb-styles', 'aria-label': 'Bouquet styles' }, BOUQUET_STYLES.map(([name, note, icon]) =>
       el('li', {}, el('a', { href: BLOOMS_URL }, el('span', { class: 'lpb-ic', html: icon }), el('b', {}, name), el('small', {}, note)))))));
 
@@ -255,7 +255,7 @@
       bqCopy('Blooms by Bincy · For the whole party', 'Flowers for your <b>bridesmaids</b>, flower girls and groom.',
         'Bridesmaid bouquets to match the bride’s, little flower girl baskets and a buttonhole for the groom. Baptism sets too.',
         ['Bridesmaid bouquets', 'Flower girl baskets', 'Bride and groom sets'],
-        el('a', { class: 'lp-link', href: BLOOMS_URL + 'how-to-order.html' }, 'How to order')),
+        el('a', { class: 'lp-link', href: BLOOMS_URL + '#how' }, 'How to order')),
       bqArt(partyArt(), BOUQUET_STYLES[4][2], 'Bridesmaids, flower<br>girl and groom')) }
   ];
   const SHOW_MS = [11000, 7000, 7000]; // how long each slide stays: the invitation phone is playing, so it gets longer
