@@ -519,33 +519,41 @@ body.is-lp{background:#faf5ec}
 /* ---------- Tales & Blooms front door (top of the home page) ---------- */
 .lp section[id]{scroll-margin-top:84px}
 .tb-eyebrow{margin:0 0 14px;font:600 12px/1.4 'Inter',sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#7b2d5b}
-.tb-hero{padding:44px 16px 56px;text-align:center;background:radial-gradient(55% 60% at 15% 10%,#f4e4e9 0%,transparent 70%),radial-gradient(55% 60% at 90% 30%,#dce6ef 0%,transparent 70%),#faf5ec}
+.tb-hero{position:relative;overflow:hidden;isolation:isolate;padding:44px 16px 56px;text-align:center;background:radial-gradient(60% 50% at 50% 0%,#f5e6e6 0%,transparent 75%),linear-gradient(#f8eceb,#fbf4f2)}
+.tb-hero .lp-in{position:relative;z-index:1}
+.tb-deco{position:absolute;z-index:0;pointer-events:none;background:no-repeat center/contain}
+.tb-deco-leaves{top:0;left:0;width:150px;height:140px;background-image:url(../assets/tb/home-leaves.webp)}
+.tb-deco-gyp{bottom:0;left:0;width:145px;height:164px;background-image:url(../assets/tb/home-gyp.webp);opacity:.75}
+.tb-deco-ribbon{bottom:0;right:0;width:176px;height:84px;background-image:url(../assets/tb/home-ribbon.webp)}
 .tb-hero h1{margin:0 auto 14px;max-width:14em;font:500 clamp(40px,7.4vw,72px)/1.05 'Cormorant Garamond','Fraunces',Georgia,serif;color:#22303F;letter-spacing:-.005em}
-.tb-hero h1 em{font-style:italic;color:#7b2d5b}
-.tb-lead{margin:0 auto 32px;max-width:34em;font-size:17px;line-height:1.7;color:#5a4a4f}
-.tb-choices{display:grid;gap:14px;max-width:940px;margin:0 auto;text-align:left}
-.tb-choice{display:grid;grid-template-columns:112px 1fr;align-items:stretch;background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(60,40,20,.07);transition:transform .25s,box-shadow .25s}
-.tb-choice:hover{transform:translateY(-3px);box-shadow:0 18px 40px rgba(60,40,20,.12)}
-.tb-pic{position:relative;overflow:hidden;background:#f3ece0;aspect-ratio:auto;min-height:100%}
-.tb-pic svg,.tb-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.tb-txt{padding:16px 16px 18px}
-.tb-txt small{display:block;font:600 11px/1.3 'Inter',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7b2d5b}
-.tb-choice.bq .tb-txt small,.tb-choice.bq .tb-go{color:#4C6680}
-.tb-txt h2{margin:4px 0 6px;font:600 25px/1.15 'Cormorant Garamond','Fraunces',Georgia,serif;color:#22303F}
-.tb-txt p{margin:0 0 10px;font-size:14px;line-height:1.55;color:#5a4a4f}
-.tb-go{font:600 14px 'Inter',sans-serif;color:#7b2d5b}
-.lp a.tb-pack-link{display:inline-block;margin-top:24px;font-size:15px;color:#5a4a4f;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#d9c3a3}
+.tb-hero h1 em{font-style:italic;color:#8a1f5c}
+.tb-lead{margin:0 auto 14px;max-width:34em;font-size:17px;line-height:1.7;color:#5a4a4f}
+.tb-heart{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 auto 28px;color:#8a1f5c}
+.tb-heart::before,.tb-heart::after{content:'';width:min(120px,28vw);height:1px;background:#c99aae}
+.tb-choices{display:grid;gap:20px;max-width:1100px;margin:0 auto;text-align:left}
+.tb-choice{display:flex;flex-direction:column;background:#fffaf9;border-radius:22px;overflow:hidden;box-shadow:0 14px 36px rgba(122,62,72,.12),0 2px 6px rgba(122,62,72,.05);transition:transform .25s,box-shadow .25s}
+.tb-choice:hover{transform:translateY(-4px);box-shadow:0 22px 48px rgba(122,62,72,.18)}
+.tb-pic{position:relative;overflow:hidden;background:#f3e6e2;aspect-ratio:560/327}
+.tb-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s ease}
+.tb-choice:hover .tb-pic img{transform:scale(1.03)}
+.tb-txt{padding:20px 20px 22px}
+.tb-txt small,.tb-choice.bq .tb-txt small{display:block;font:600 11px/1.3 'Inter',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#8a1f5c}
+.tb-txt h2{margin:6px 0 8px;font:500 28px/1.15 'Cormorant Garamond','Fraunces',Georgia,serif;color:#22303F}
+.tb-txt p{margin:0 0 14px;font-size:14.5px;line-height:1.6;color:#3d3236}
+.tb-go,.tb-choice.bq .tb-go{font:600 14.5px 'Inter',sans-serif;color:#8a1f5c}
+.lp a.tb-pack-link{display:inline-block;margin-top:28px;font-size:15px;color:#3d3236;text-decoration:underline;text-underline-offset:6px;text-decoration-color:#bfa8ad}
 .tb-pack-link b{color:#22303F}
 @media(min-width:760px){
-  .tb-hero{padding:72px 24px 80px}
-  .tb-choices{grid-template-columns:1fr 1fr;gap:28px}
-  .tb-choice{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-  .tb-pic{aspect-ratio:16/10;min-height:0}
-  .tb-txt{padding:22px 26px 26px}
-  .tb-txt h2{font-size:32px}
-  .tb-txt p{font-size:15px}
+  .tb-hero{padding:64px 24px 84px}
+  .tb-deco-leaves{width:300px;height:280px}
+  .tb-deco-gyp{width:290px;height:329px;opacity:1}
+  .tb-deco-ribbon{width:353px;height:169px}
+  .tb-choices{grid-template-columns:1fr 1fr;gap:34px;max-width:1100px}
+  .tb-txt{padding:26px 30px 30px}
+  .tb-txt h2{font-size:36px}
+  .tb-txt p{font-size:15.5px}
 }
-@media(prefers-reduced-motion:reduce){.tb-choice{transition:none}.tb-choice:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){.tb-choice,.tb-pic img{transition:none}.tb-choice:hover,.tb-choice:hover .tb-pic img{transform:none}}
 
 /* the old hero is now the start of the invitations part: no longer needs a full screen */
 .lp-hero .lp-in{min-height:0;padding-top:56px;padding-bottom:40px}

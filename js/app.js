@@ -150,18 +150,26 @@
   /* "#/designs", "#/packages"... from the header and footer: parts of the home page */
   const SECTIONS = { packages: '#lp-packages', faq: '#lp-faq', bouquets: '#lp-blooms' };
 
-  const tbHero = thumbId => el('section', { class: 'tb-hero' }, el('div', { class: 'lp-in' },
+  /* photos and the soft flower decorations are in assets/tb/home-*.jpg / .webp */
+  const tbPhoto = (name, alt) => el('img', { src: `assets/tb/${name}-560.jpg`, srcset: `assets/tb/${name}-560.jpg 560w, assets/tb/${name}-1120.jpg 1120w`,
+    sizes: '(min-width: 760px) 460px, 100vw', alt, width: '560', height: '327', loading: 'eager', decoding: 'async' });
+  const tbHero = () => el('section', { class: 'tb-hero' },
+    el('div', { class: 'tb-deco tb-deco-leaves', 'aria-hidden': 'true' }),
+    el('div', { class: 'tb-deco tb-deco-gyp', 'aria-hidden': 'true' }),
+    el('div', { class: 'tb-deco tb-deco-ribbon', 'aria-hidden': 'true' }),
+    el('div', { class: 'lp-in' },
     el('p', { class: 'tb-eyebrow' }, 'Tales & Blooms · Adimali, Kerala'),
     el('h1', { html: 'Everything for your <em>wedding day</em>' }),
-    el('p', { class: 'tb-lead' }, 'Digital invitations your guests open with one tap, and handmade bouquets made for your dress and your colours.'),
+    el('p', { class: 'tb-lead' }, 'Digital invitations your guests open with one tap, and bespoke bouquets handmade for your dress and your colours.'),
+    el('div', { class: 'tb-heart', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 22" width="16" height="15"><path d="M12 21s-9-5.6-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.4-9 12-9 12z" fill="currentColor"/></svg>' }),
     el('div', { class: 'tb-choices' },
       el('a', { class: 'tb-choice', href: '#/invitations' },
-        el('div', { class: 'tb-pic thumb', html: (KS.templates[thumbId] || {}).thumb || '' }),
+        el('div', { class: 'tb-pic' }, tbPhoto('home-invite', 'A wedding invitation for Daniel and Grace with a green envelope and a gold seal')),
         el('div', { class: 'tb-txt' }, el('small', {}, 'Tales & Tidings'), el('h2', {}, 'Digital invitations'),
           el('p', {}, 'Wedding invites, birthdays and letters with photos, maps and music. Free to create and preview.'),
           el('span', { class: 'tb-go' }, 'Create yours →'))),
       el('a', { class: 'tb-choice bq', href: BLOOMS_URL },
-        el('div', { class: 'tb-pic' }, el('img', { src: 'assets/blooms/photos/cascade-hero-540.jpg', alt: 'A handmade cascade bouquet', width: '540', height: '675' })),
+        el('div', { class: 'tb-pic' }, tbPhoto('home-bouquet', 'A colourful bridal bouquet resting on a chair beside a veil')),
         el('div', { class: 'tb-txt' }, el('small', {}, 'Blooms by Bincy'), el('h2', {}, 'Handmade bouquets'),
           el('p', {}, 'Bridal, cascade and round bouquets for Kerala Christian weddings, made to order in Adimali, Idukki.'),
           el('span', { class: 'tb-go' }, 'See the bouquets →')))),
