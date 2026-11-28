@@ -1,23 +1,26 @@
-/* Blooms by Bincy site styles. Only pages in blooms/ load this, so the invitations site is untouched.
+/* Blooms by Bincy site styles. "Bridal florals" look (Nov 2026): ivory paper, dusty rose, sage and deep green, Playfair Display + Lora + Inter.
+   (Older notes below mention the earlier "golden hour" look; the colours now come from the tokens in :root.)
+   Only pages in blooms/ load this, so the invitations site is untouched.
    "Golden hour": the colours come from the sunset photos at the top of the home page: warm ivory and sand,
    espresso text, a terracotta-rose accent, gold details and a little dusty blue from the logo.
    Mobile first: base rules are for phones, the @media (min-width) blocks widen things for tablets and computers. */
 
 :root {
-  --bb-paper: #FBF7F2;   /* page */
-  --bb-cream: #F5ECE1;   /* soft sections */
-  --bb-sand: #EBDCC8;    /* drawings, quiet fills */
-  --bb-line: #E5D6C3;    /* hairlines and borders */
-  --bb-ink: #2F2622;     /* text */
-  --bb-muted: #6E6158;   /* quieter text */
-  --bb-accent: #9C5B4E;  /* terracotta rose: buttons, links */
-  --bb-accent-d: #844639;
-  --bb-gold: #C29A5B;    /* lines and ornaments */
-  --bb-gold-t: #8E6530;  /* gold that is dark enough for small text */
-  --bb-blush: #E7C1B7;
-  --bb-sage: #9BA88A;
-  --bb-dusk: #3A2B26;    /* the date band and footer */
-  --bb-serif: 'Cormorant Garamond', Georgia, serif; --bb-sans: 'Montserrat', system-ui, sans-serif;
+  --bb-paper: #FAF7F4;   /* page */
+  --bb-cream: #F4EDE6;   /* soft sections */
+  --bb-sand: #EADFD5;    /* quiet fills */
+  --bb-line: #E6DAD0;    /* hairlines and borders */
+  --bb-ink: #2E2A27;     /* text */
+  --bb-muted: #6B615B;   /* quieter text */
+  --bb-accent: #B56B63;  /* dusty rose: buttons, links */
+  --bb-accent-d: #9C574F;
+  --bb-gold: #CDB3A3;    /* fine lines and ornaments (soft rose-taupe) */
+  --bb-gold-t: #8A5A50;  /* small capitals, dark enough to read */
+  --bb-blush: #EBCFC8;
+  --bb-sage: #E3EAE2;
+  --bb-dusk: #3A473B;    /* deep green: the date band, the bar at the top and the footer */
+  --bb-serif: 'Playfair Display', Georgia, serif; --bb-sans: 'Inter', system-ui, sans-serif;
+  --bb-italic: 'Lora', Georgia, serif; --bb-script: 'Pinyon Script', 'Playfair Display', cursive;
   --bb-ease: cubic-bezier(.22, .61, .36, 1);
 }
 
@@ -393,3 +396,126 @@ body.blooms { margin: 0; background: var(--bb-paper); color: var(--bb-ink); font
 .bb-reel-close { position: absolute; top: -6px; right: -6px; z-index: 2; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #FFF8EF; color: var(--bb-ink); font-size: 1.5rem; line-height: 1; cursor: pointer; box-shadow: 0 8px 20px -8px rgba(0, 0, 0, .5); }
 .bb-reel-open { color: #F3D7AA !important; font-size: .85rem; font-weight: 600; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .bb-reel, .bb-reel-box { transition: none; } }
+
+
+/* ================= "Bridal florals" look: overrides for the sections above ================= */
+.blooms h1, .blooms h2, .blooms h3 { font-weight: 400; letter-spacing: -.005em; }
+.blooms h2 em, .blooms h1 em { color: var(--bb-accent); }
+.bb-eyebrow { color: var(--bb-gold-t); font-weight: 500; letter-spacing: .3em; font-size: .68rem; }
+.bb-eyebrow::before, .bb-center .bb-eyebrow::after { background: var(--bb-gold); }
+/* square-cornered buttons, like a printed card */
+.bb-btn { border-radius: 3px; font: 500 .86rem var(--bb-italic); letter-spacing: .02em; padding: .8rem 1.6rem; }
+.blooms .bb-btn-solid { box-shadow: 0 10px 22px -14px rgba(181, 107, 99, .8); }
+.blooms .bb-btn-ghost { background: rgba(255, 255, 255, .7); color: var(--bb-accent); border-color: rgba(181, 107, 99, .55); }
+.bb-announce { background: var(--bb-dusk); color: #E8EDE6; }
+.bb-announce a { color: #F2D3CC; }
+
+/* hero: kept exactly as the "golden hour" banner (both sunset photos, the slow drift and the fade between them),
+   so it keeps its own colours, fonts and round buttons */
+.bb-hero { --bb-paper: #FBF7F2; --bb-cream: #F5ECE1; --bb-line: #E5D6C3; --bb-ink: #2F2622; --bb-muted: #6E6158;
+  --bb-accent: #9C5B4E; --bb-accent-d: #844639; --bb-gold: #C29A5B; --bb-gold-t: #8E6530;
+  --bb-serif: 'Cormorant Garamond', Georgia, serif; --bb-sans: 'Montserrat', system-ui, sans-serif; font-family: var(--bb-sans); }
+.blooms .bb-hero h1 { font-weight: 500; letter-spacing: -.012em; }
+.bb-hero .bb-eyebrow { font-weight: 600; letter-spacing: .24em; font-size: .7rem; }
+.bb-hero .bb-btn { border-radius: 999px; font: 600 .86rem var(--bb-sans); letter-spacing: .03em; padding: .85rem 1.7rem; }
+.blooms .bb-hero .bb-btn-solid { box-shadow: 0 10px 22px -12px rgba(156, 91, 78, .7); }
+.blooms .bb-hero .bb-btn-ghost { background: rgba(255, 255, 255, .55); border-color: var(--bb-accent); }
+
+/* three promises under the banner */
+.bb-feats { background: var(--bb-paper); border-bottom: 1px solid var(--bb-line); }
+.bb-feats ul { list-style: none; margin: 0; padding: 18px 0; display: grid; grid-template-columns: 1fr; gap: 14px; }
+.bb-feats li { display: flex; align-items: center; gap: .9rem; }
+.bb-feats svg { width: 34px; height: 34px; flex: none; color: var(--bb-gold-t); }
+.bb-feats b { display: block; font: 400 1.02rem/1.25 var(--bb-serif); color: var(--bb-ink); }
+.bb-feats small { display: block; font: italic .84rem/1.4 var(--bb-italic); color: var(--bb-muted); }
+@media (min-width: 640px) {
+  .bb-feats ul { grid-template-columns: repeat(3, 1fr); gap: 0; padding: 26px 0; }
+  .bb-feats li { justify-content: center; padding: 0 1rem; }
+  .bb-feats li + li { border-left: 1px solid var(--bb-gold); }
+}
+
+/* category icons: quieter rings */
+.bb-cat img { outline-color: var(--bb-line); }
+.bb-cat:hover img, .bb-cat[aria-pressed="true"] img { outline-color: var(--bb-accent); }
+.bb-cat span { font-family: var(--bb-italic); font-size: .86rem; }
+
+/* section title with a small flower between two lines */
+.bb-title { text-align: center; margin-bottom: 1.6rem; }
+.bb-title h2 { font-size: clamp(2rem, 3.4vw, 2.7rem); color: #2E2A27; }
+.bb-flourish { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: .7rem; color: var(--bb-gold-t); }
+.bb-flourish::before, .bb-flourish::after { content: ""; width: min(130px, 26vw); height: 1px; background: var(--bb-gold); }
+.bb-flourish svg { width: 30px; height: 30px; }
+.bb-head-tools { justify-content: center; align-items: center; margin-bottom: 1.2rem; }
+.bb-head-tools + .bb-palettes { justify-content: center; }
+.bb-sort select { border-radius: 3px; }
+.bb-pal { border-radius: 3px; }
+.bb-pal[aria-pressed="true"] { background: #F6E9E6; }
+
+/* bouquet cards: a soft rectangle with the name underneath, like the mockup */
+.bb-card-media { border-radius: 4px; aspect-ratio: 4 / 5; background: linear-gradient(180deg, #F6F0EA, #EEE5DD); box-shadow: 0 1px 0 rgba(46, 42, 39, .04); }
+.bb-tag { border-radius: 3px; background: rgba(250, 247, 244, .94); color: var(--bb-accent); font-weight: 500; letter-spacing: .14em; }
+.bb-count { border-radius: 3px; background: rgba(46, 42, 39, .55); }
+.bb-card-body .bb-no { display: none; }
+.bb-card-body h3 { font-size: 1.12rem; margin: .1rem 0 .3rem; }
+.bb-card-body .bb-dots { display: none; }
+.bb-view { font: italic 500 .84rem var(--bb-italic); letter-spacing: 0; }
+@media (min-width: 521px) { .bb-card-body h3 { font-size: 1.28rem; } }
+
+/* the wedding collection band */
+.bb-wedding { position: relative; overflow: hidden; background: #EFE5DC; }
+.bb-wedding-pic { width: 100%; height: auto; aspect-ratio: 1500 / 285; object-fit: cover; }
+.bb-wedding .bb-wrap { position: relative; }
+.bb-wedding-text { padding: 26px 0 40px; text-align: center; display: grid; justify-items: center; gap: .7rem; }
+.bb-wedding h2 { font: 400 clamp(2.4rem, 4.6vw, 3.4rem)/1.1 var(--bb-script); color: #3A3430; }
+.bb-caps { font-size: .7rem; letter-spacing: .34em; text-transform: uppercase; color: #5A504A; }
+.bb-caps::after { content: ""; display: block; width: 40px; height: 1px; margin: .9rem auto 0; background: var(--bb-gold-t); opacity: .5; }
+.bb-wedding-text p:not(.bb-caps) { color: var(--bb-muted); max-width: 26rem; font: italic 1rem/1.6 var(--bb-italic); }
+@media (min-width: 981px) {
+  .bb-wedding { min-height: 250px; display: flex; align-items: center; }
+  .bb-wedding-pic { position: absolute; top: 0; right: 0; bottom: 0; width: 68%; height: 100%; aspect-ratio: auto; object-position: left center; }
+  .bb-wedding::before { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 32%; width: 22%; background: linear-gradient(90deg, #EFE5DC 0%, rgba(239, 229, 220, .7) 35%, rgba(239, 229, 220, 0) 100%); }
+  .bb-wedding .bb-wrap { width: 100%; z-index: 2; }
+  .bb-wedding-text { max-width: 30rem; padding: 36px 0; justify-items: start; text-align: left; }
+  .bb-caps::after { margin-left: 0; }
+}
+
+/* the date band: deep green with a soft blush glow */
+.bb-datecheck { color: #E8EDE6; background: radial-gradient(circle at 88% 18%, rgba(235, 207, 200, .32) 0, rgba(235, 207, 200, .1) 18%, transparent 40%), linear-gradient(135deg, #2F3A30 0%, var(--bb-dusk) 55%, #56665A 100%); }
+.bb-datecheck .bb-eyebrow, .bb-datecheck h2 em { color: #F2D3CC; }
+.bb-datecheck .bb-eyebrow::before { background: #F2D3CC; }
+.bb-datecheck h2 { color: #FAF7F4; }
+.bb-datecheck p, .bb-datecheck small { color: #D3DDD4; }
+.bb-datecheck form { border-radius: 6px; }
+.bb-datecheck input { border-radius: 3px; background: #FAF7F4; }
+.blooms .bb-datecheck .bb-btn { border-color: #EBCFC8; background: #EBCFC8; color: #2F3A30; }
+.blooms .bb-datecheck .bb-btn:hover { background: #F5E1DC; }
+.bb-date-result a { color: #F2D3CC; }
+
+/* steps, story, reviews and Instagram: the new colours */
+.bb-steps li::before { border-color: var(--bb-gold); color: var(--bb-accent); font-style: italic; }
+.bb-steps li:not(:last-child)::after { background: linear-gradient(90deg, var(--bb-gold), rgba(205, 179, 163, .3)); }
+.bb-story { background: linear-gradient(180deg, #F7F1EC, var(--bb-cream)); }
+.bb-arch::before { border-color: var(--bb-gold); }
+.bb-ribbon { background: #F1DAD4; font-family: var(--bb-italic); }
+.bb-story .bb-sig { font: 400 2.2rem var(--bb-script); }
+.bb-divider { color: var(--bb-accent); }
+.bb-promises li { font-family: var(--bb-serif); font-size: clamp(.95rem, 2.4vw, 1.12rem); }
+.bb-rev img { border-radius: 4px; box-shadow: none; }
+.bb-rev blockquote { font-family: var(--bb-italic); }
+.bb-ig-row a { border-radius: 4px; }
+
+/* footer: deep green */
+.bb-footer { background: #2F3A30; color: #CBD5CC; border-top: 3px solid var(--bb-blush); }
+.bb-footer h4 { color: #F2D3CC; }
+.bb-footer a { color: #CBD5CC; }
+.bb-footer a:hover { color: #FFFFFF; }
+.bb-legal { border-top-color: #45534A; color: #9AA89D; }
+
+/* bouquet page */
+.bq-stage { border-radius: 6px; }
+.bq-info h1 { font-style: italic; }
+.bq-desc { font-family: var(--bb-italic); font-size: 1.04rem; }
+.bq-points li::before { color: var(--bb-accent); }
+.bq-thumbs button { border-radius: 3px; }
+.bq-thumbs button[aria-current] { outline-color: var(--bb-accent); }
+.bb-card-body .bb-price { font-size: .8rem; color: var(--bb-muted); margin: 0 0 .15rem !important; }

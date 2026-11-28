@@ -1,6 +1,7 @@
 /* Tales & Blooms admin page: one place, one sign-in, for both sides of the site.
-   - Overview:    how many invitation pages, drafts and accounts there are.
-   - Bouquets:    Blooms by Bincy's bouquets and prices, wedding dates, banner photos, shop details, colour stories, categories.
+   - Dashboard:   everything at a glance: key numbers, what needs attention, orders and payments, booked dates, latest invitation pages.
+   - Home page:   the top of the home page (heading, banner photo, the two cards). Saved under the key 'home'; read by js/home-content.js.
+   - Bouquets:    Blooms by Bincy, in four parts: Bouquets, Photos & social, Wedding dates, Shop settings (#bouquets/dates...).
                   Saved in the database (site_content, key 'blooms'); the shop reads it from there (blooms/js/content.js).
                   blooms/shop-data.js is the built-in starting point.
    - Invitations: every published invitation page, with search, open and delete.
@@ -44,7 +45,7 @@
   let fid = 0;
 
   const shell = (...kids) => { root.textContent = ''; root.append(...kids); };
-  const brand = () => el('a', { class: 'adm-brand', href: '#overview' }, el('span', {}, 'Tales ', el('em', {}, '&'), ' Blooms'), el('small', {}, 'Admin'));
+  const brand = () => el('a', { class: 'adm-brand', href: '#dashboard' }, el('span', {}, 'Tales ', el('em', {}, '&'), ' Blooms'), el('small', {}, 'Admin'));
   const section = (title, help, ...kids) => el('section', { class: 'adm-card' },
     el('div', { class: 'adm-card-head' }, el('h2', {}, title), help ? el('p', { class: 'adm-help' }, help) : null), ...kids);
   const field = (label, input, hint) => {
@@ -164,8 +165,8 @@
   }
 
   const signOutBtn = () => el('button', { class: 'adm-link', type: 'button', onclick: async () => {
-    if (isDirty() && !confirm('You have bouquet changes that are not saved. Sign out anyway?')) return;
-    await B.signOut(); shop = null; window.onhashchange = null; signIn('Signed out.');
+    if ((isDirty() || homeDirty()) && !confirm('You have changes that are not saved. Sign out anyway?')) return;
+    await B.signOut(); shop = null; home = null; window.onhashchange = null; signIn('Signed out.');
   } }, 'Sign out');
 
   function notAdmin() {
@@ -190,14 +191,17 @@
   }
 
   /* ---------- the signed-in admin page ---------- */
-  const TABS = [['overview', 'Overview'], ['bouquets', 'Bouquets'], ['invitations', 'Invitations']];
-  const tab = () => { const t = location.hash.replace(/^#\/?/, ''); return TABS.some(x => x[0] === t) ? t : 'overview'; };
+  const TABS = [['dashboard', 'Dashboard'], ['home', 'Home page'], ['bouquets', 'Bouquets'], ['invitations', 'Invitations']];
+  // the address is #tab or #tab/part (#bouquets/dates); the old #overview opens the dashboard
+  const hashParts = () => location.hash.replace(/^#\/?/, '').split('/');
+  const tab = () => { const t = hashParts()[0]; return TABS.some(x => x[0] === t) ? t : 'dashboard'; };
+  const subTab = () => hashParts()[1] || '';
 
   function render() {
     const t = tab(), main = el('main', { class: 'adm-main', id: 'main' });
     document.title = TABS.find(x => x[0] === t)[1] + ' | Admin | Tales & Blooms';
     shell(topbar(t), main);
-    ({ overview, bouquets, invitations })[t](main);
+    ({ dashboard, home: homePage, bouquets, invitations })[t](main);
     window.scrollTo(0, 0);
   }
 
@@ -205,31 +209,101 @@
     return el('header', { class: 'adm-top' }, el('div', { class: 'adm-top-in' },
       brand(),
       el('nav', { class: 'adm-tabs', 'aria-label': 'Admin sections' }, TABS.map(([id, label]) =>
-        el('a', { href: '#' + id, 'aria-current': id === t ? 'page' : null, class: id === 'bouquets' && isDirty() ? 'is-dirty' : null }, label))),
+        el('a', { href: '#' + id, 'aria-current': id === t ? 'page' : null, class: (id === 'bouquets' && isDirty()) || (id === 'home' && homeDirty()) ? 'is-dirty' : null }, label))),
       el('div', { class: 'adm-who' }, el('span', {}, (B.user() || {}).email || ''), signOutBtn())));
   }
 
-  /* ---------- overview ---------- */
-  async function overview(main) {
-    const stat = (n, label, note) => el('div', { class: 'adm-stat' }, el('b', {}, n), el('span', {}, label), note ? el('small', {}, note) : null);
-    const stats = el('div', { class: 'adm-stats' }, stat('…', 'Invitation pages'), stat('…', 'Drafts in progress'), stat('…', 'Accounts'), stat('…', 'Bouquets in the shop'));
-    const tile = (href, eyebrow, title, text, go) => el('a', { class: 'adm-tile', href }, el('span', { class: 'adm-eyebrow' }, eyebrow), el('h2', {}, title), el('p', {}, text), el('span', { class: 'adm-go' }, go));
+  /* ---------- dashboard: everything at a glance ---------- */
+  async function dashboard(main) {
+    const now = new Date(), hour = now.getHours();
+    const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    const stat = (n, label, note, href) => el(href ? 'a' : 'div', Object.assign({ class: 'adm-stat' }, href ? { href } : {}), el('b', {}, n), el('span', {}, label), note ? el('small', {}, note) : null);
+    const panel = (title, link, ...kids) => el('section', { class: 'adm-panel' },
+      el('div', { class: 'adm-panel-head' }, el('h2', {}, title), link || null), ...kids);
+    const go = (href, text) => el('a', { class: 'adm-panel-link', href }, text);
+    const quick = (href, text, solid, external) => el('a', Object.assign({ class: 'adm-btn small' + (solid ? ' solid' : ''), href }, external ? { target: '_blank', rel: 'noopener' } : {}), text);
+
+    const stats = el('div', { class: 'adm-stats six' }, ['Bouquets in the shop', 'Booked dates ahead', 'Invitation pages', 'Accounts', 'Drafts in progress', 'Real-wedding photos'].map(l => stat('…', l)));
+    const left = el('div', { class: 'adm-dash-col' }, el('p', { class: 'adm-help' }, 'Loading…'));
+    const right = el('div', { class: 'adm-dash-col' });
     main.append(
-      head('Welcome back', 'Tales & Tidings invitations and Blooms by Bincy bouquets, managed in one place.'),
+      el('div', { class: 'adm-head' },
+        el('div', {}, el('p', { class: 'adm-eyebrow' }, now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })),
+          el('h1', {}, hello), el('p', { class: 'adm-help' }, 'Your shop, your home page and your invitation pages, all in one place.')),
+        el('div', { class: 'adm-head-act' }, quick('#bouquets/products', '+ Add a bouquet', true), quick('#bouquets/dates', 'Block a date'), quick('#home', 'Edit the home page'))),
       stats,
-      el('div', { class: 'adm-tiles' },
-        tile('#bouquets', 'Blooms by Bincy', 'Bouquets', 'Bouquets and prices, real-wedding photos, the Instagram strip, blocked dates, banner photos and the WhatsApp number.', 'Manage bouquets →'),
-        tile('#invitations', 'Tales & Tidings', 'Invitations', 'Every published invitation page: search by name or email, open one, or remove it.', 'See invitation pages →')),
+      el('div', { class: 'adm-dash' }, left, right),
       el('div', { class: 'adm-links' }, el('a', ext(SITE), 'Open the home page ↗'), el('a', ext(SITE + 'blooms/'), 'Open the bouquet shop ↗')));
-    try {
-      const [s] = await Promise.all([rpc('admin_stats'), shop ? null : loadShop().catch(() => null)]);
-      const live = shop ? shop.data.products.filter(p => !p.hidden).length : '–';
-      stats.replaceChildren(
-        stat(s.pages, 'Invitation pages', s.pages_30d + ' new in the last 30 days'),
-        stat(s.drafts, 'Drafts in progress'),
-        stat(s.accounts, 'Accounts', s.accounts_30d + ' new in the last 30 days'),
-        stat(live, 'Bouquets in the shop', shop && !shop.fromDb ? 'from the built-in list' : null));
-    } catch (e) { stats.replaceWith(errBox(e, render)); }
+
+    const [st, , , recent] = await Promise.all([
+      rpc('admin_stats').catch(e => ({ error: e })),
+      shop ? null : loadShop().catch(() => null),
+      home || !window.TBHomeMerge ? null : loadHome().catch(() => null),
+      rpc('admin_pages', { p_search: '', p_limit: 5, p_offset: 0 }).catch(() => null)]);
+    if (tab() !== 'dashboard') return;
+    const d = shop ? shop.data : null, today = todayIso();
+    const live = d ? d.products.filter(p => !p.hidden) : [];
+    const ahead = d ? d.blockedDates.filter(x => x >= today).sort() : [];
+
+    stats.replaceChildren(
+      stat(d ? live.length : '–', 'Bouquets in the shop', d ? (d.products.length - live.length ? (d.products.length - live.length) + ' hidden' : 'all showing') : null, '#bouquets/products'),
+      stat(d ? ahead.length : '–', 'Booked dates ahead', ahead[0] ? 'next: ' + longDay(ahead[0]) : 'every date open', '#bouquets/dates'),
+      stat(st.error ? '–' : st.pages, 'Invitation pages', st.error ? null : st.pages_30d + ' new in 30 days', '#invitations'),
+      stat(st.error ? '–' : st.accounts, 'Accounts', st.error ? null : st.accounts_30d + ' new in 30 days'),
+      stat(st.error ? '–' : st.drafts, 'Drafts in progress', 'invitations not published yet'),
+      stat(d ? d.reviews.length : '–', 'Real-wedding photos', d ? d.instagramPosts.length + ' Instagram posts' : null, '#bouquets/photos'));
+
+    /* things worth doing, worked out from what is saved */
+    const todo = [];
+    if (d) {
+      if (!d.whatsapp) todo.push(['urgent', 'Add the WhatsApp number', 'Without it, every “Enquire on WhatsApp” button asks the customer who to message.', '#bouquets/settings']);
+      const noVideo = d.instagramPosts.filter(x => x.video && !x.videoFile).length;
+      if (noVideo) todo.push(['', noVideo + ' Instagram Reel' + (noVideo > 1 ? 's have' : ' has') + ' no video yet', 'Upload the video so it plays on the shop instead of opening Instagram.', '#bouquets/photos']);
+      const noPhoto = live.filter(p => !p.image).length;
+      if (noPhoto) todo.push(['', noPhoto + ' bouquet' + (noPhoto > 1 ? 's have' : ' has') + ' no photo', 'Bouquets with real photos get far more enquiries.', '#bouquets/products']);
+      const noDesc = live.filter(p => !String(p.description || '').trim()).length;
+      if (noDesc) todo.push(['', noDesc + ' bouquet' + (noDesc > 1 ? 's have' : ' has') + ' no description', 'A line or two about the flowers and colours helps brides choose.', '#bouquets/products']);
+      const past = d.blockedDates.filter(x => x < today).length;
+      if (past) todo.push(['low', 'Tidy ' + past + ' past booked date' + (past > 1 ? 's' : ''), 'They no longer matter and can be removed.', '#bouquets/dates']);
+      if (!d.instagram) todo.push(['low', 'Add the Instagram profile link', 'Used by the “Follow us” buttons.', '#bouquets/settings']);
+    }
+    if (home && !home.data.cards.some(c => c.image)) todo.push(['', 'Use your own photos on the home page', 'The two home page cards still show the temporary pictures.', '#home']);
+    left.replaceChildren(
+      panel('Needs attention', null,
+        todo.length ? el('ul', { class: 'adm-todo' }, todo.map(([lvl, t, why, href]) => el('li', { class: lvl ? 'is-' + lvl : null },
+          el('a', { href }, el('b', {}, t), el('small', {}, why)))))
+          : el('p', { class: 'adm-ok' }, '✓ All set. Nothing needs your attention right now.')),
+      panel('Latest invitation pages', go('#invitations', 'See all →'),
+        recent && recent.length ? el('ul', { class: 'adm-mini' }, recent.map(r => el('li', {},
+          el('div', {}, el('b', {}, pageTitle(r.data)), el('small', {}, (TPL[r.data && r.data.t] || (r.data && r.data.t) || 'Page') + ' · ' + day(r.created_at) + (r.owner_email ? ' · ' + r.owner_email : ''))),
+          el('a', Object.assign({ class: 'adm-link' }, ext(pageLink(r.id))), 'Open ↗'))))
+          : el('p', { class: 'adm-help' }, recent ? 'No invitation pages yet.' : 'Could not load the pages.')));
+
+    /* orders and payments: honest about what is switched on */
+    const pill = (ok, text) => el('span', { class: 'adm-pill ' + (ok ? 'ok' : 'off') }, text);
+    const cats = d ? d.categories.filter(c => c.id !== 'all').map(c => [c.name, live.filter(p => p.category === c.id).length]).filter(x => x[1]) : [];
+    const other = d ? live.filter(p => !d.categories.some(c => c.id === p.category)).length : 0;
+    if (other) cats.push(['Other', other]);
+    const most = Math.max(1, ...cats.map(x => x[1]));
+    right.replaceChildren(
+      panel('Orders and payments', null,
+        el('ul', { class: 'adm-status-list' },
+          el('li', {}, el('span', {}, 'Enquiries on WhatsApp'), pill(d && d.whatsapp, d && d.whatsapp ? 'On' : 'Needs a number')),
+          el('li', {}, el('span', {}, 'Wedding date checker'), pill(true, 'On')),
+          el('li', {}, el('span', {}, 'Online payments (Razorpay)'), pill(false, 'Not set up yet'))),
+        el('p', { class: 'adm-help small' }, 'Orders come in as WhatsApp messages for now. When online payments are added, new orders and takings will show here.')),
+      panel('Booked dates', go('#bouquets/dates', 'Manage →'),
+        ahead.length ? el('ul', { class: 'adm-mini dates' }, ahead.slice(0, 5).map(x => el('li', {}, el('b', {}, longDay(x)),
+          el('small', {}, (() => { const n = Math.round((new Date(x + 'T00:00:00') - new Date(today + 'T00:00:00')) / 864e5); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; })()))))
+          : el('p', { class: 'adm-help' }, 'No booked dates. Every date at least ' + ((d && d.leadDays) || 0) + ' days away shows as open.')),
+      panel('Your bouquets', go('#bouquets/products', 'Manage →'),
+        d ? el('div', { class: 'adm-thumbs' }, live.slice(0, 6).map(p => el('a', { href: '#bouquets/products', title: p.name },
+          el('div', { class: 'adm-thumb arch' + (p.image ? '' : ' is-drawing') }, cardThumb(p) ? el('img', { src: cardThumb(p), alt: p.name, loading: 'lazy' }) : null)))) : null,
+        cats.length ? el('ul', { class: 'adm-bars' }, cats.map(([n, c]) => el('li', {}, el('span', {}, n), el('i', { style: 'width:' + Math.round(c / most * 100) + '%' }), el('b', {}, c)))) : null),
+      panel('Site', null,
+        el('ul', { class: 'adm-status-list' },
+          el('li', {}, el('span', {}, 'Bouquet shop'), el('small', {}, shop && shop.info ? 'saved ' + when(shop.info.updated_at) : 'built-in list')),
+          el('li', {}, el('span', {}, 'Home page'), el('small', {}, home && home.info ? 'saved ' + when(home.info.updated_at) : 'built-in words and photos')))));
   }
 
   /* ---------- bouquets ---------- */
@@ -261,9 +335,20 @@
       main.textContent = '';
     }
     const d = shop.data;
-    main.append(
+    // four parts, so the page is not one long list; one save bar for all of them
+    const today = todayIso();
+    const PARTS = [
+      ['products', 'Bouquets', d.products.length, 'Bouquets and prices, the categories and the colour stories.', () => [productsCard(d), categoriesCard(d), storiesCard(d)]],
+      ['photos', 'Photos & social', d.reviews.length + d.instagramPosts.length, 'The banner photos at the top of the shop, real-wedding photos and the Instagram strip.', () => [heroCard(d), reviewsCard(d), instagramCard(d)]],
+      ['dates', 'Wedding dates', d.blockedDates.filter(x => x >= today).length, 'Booked dates and how far ahead brides must order.', () => [datesCard(d)]],
+      ['settings', 'Shop settings', null, 'The WhatsApp number, phone, email and Instagram links. And going back to the built-in list.', () => [detailsCard(d), resetCard()]]];
+    const part = PARTS.find(x => x[0] === subTab()) || PARTS[0];
+    main.append(...[
       head('Bouquets', 'Blooms by Bincy. Your changes show on the shop when you press Save changes.', el('a', Object.assign({ class: 'adm-btn' }, ext(SITE + 'blooms/')), 'Open the shop ↗')),
-      ...[productsCard(d), reviewsCard(d), instagramCard(d), datesCard(d), heroCard(d), detailsCard(d), storiesCard(d), categoriesCard(d), resetCard(), saveBar()].filter(Boolean));
+      el('nav', { class: 'adm-sub', 'aria-label': 'Parts of the bouquet shop' }, PARTS.map(([id, label, n]) =>
+        el('a', { href: '#bouquets/' + id, 'aria-current': id === part[0] ? 'page' : null }, label, n != null ? el('span', {}, String(n)) : null))),
+      el('p', { class: 'adm-help adm-sub-help' }, part[3]),
+      ...part[4](), saveBar()].filter(Boolean));
   }
 
   function saveBar() {
@@ -647,6 +732,130 @@
       } }, 'Go back to the built-in list'));
   }
 
+  /* ---------- home page: the top of the site's front page ----------
+     Saved under the key 'home' (site_content); the home page reads it through js/home-content.js.
+     Built-in words and photos: window.TB_HOME_DEFAULT in js/home-content.js. */
+  let home = null; // { data, savedJson, info, fromDb }
+  const homeDirty = () => !!home && JSON.stringify(home.data) !== home.savedJson;
+  let homeBar = null;
+  const HOME_PIC = ['../assets/tb/home-invite-560.jpg', '../assets/tb/home-bouquet-560.jpg'];
+
+  async function loadHome() {
+    const [saved, info] = await Promise.all([rpc('get_content', { p_key: 'home' }), rpc('admin_content_info', { p_key: 'home' }).catch(() => [])]);
+    const data = window.TBHomeMerge(saved);
+    home = { data, savedJson: JSON.stringify(data), info: (info && info[0]) || null, fromDb: !!saved };
+  }
+  function homeChanged() {
+    if (homeBar) homeBar.update();
+    const a = document.querySelector('.adm-tabs a[href="#home"]'); if (a) a.classList.toggle('is-dirty', homeDirty());
+  }
+
+  async function homePage(main) {
+    if (!window.TBHomeMerge) return main.append(errBox(new Error('js/home-content.js did not load. Refresh the page.')));
+    if (!home) {
+      main.append(loading());
+      try { await loadHome(); } catch (e) { main.textContent = ''; return main.append(errBox(e, render)); }
+      if (tab() !== 'home') return;
+      main.textContent = '';
+    }
+    const d = home.data;
+    // (a textarea takes its words as its content, not as a value attribute)
+    const txt = (obj, k, label, ph, hint, area) => field(label, area
+      ? el('textarea', { rows: 3, placeholder: ph || '', oninput: e => { obj[k] = e.target.value; homeChanged(); } }, obj[k] || '')
+      : el('input', { value: obj[k] || '', placeholder: ph || '', oninput: e => { obj[k] = e.target.value; homeChanged(); } }), hint);
+    // a photo box: the picture, "Change photo", and "Use the built-in photo" (or "Remove") when one was uploaded
+    // shape: 'wide' (or true), 'tall' or 'round', for the preview
+    const photoBox = (getUrl, fallback, setUrl, label, maxW, wide) => {
+      const shape = wide === true ? 'wide' : wide || '';
+      const box = el('div', { class: 'adm-home-photo' });
+      const draw = () => {
+        const url = getUrl();
+        box.replaceChildren(
+          url || fallback ? el('div', { class: 'adm-home-pic ' + shape }, el('img', { src: url || fallback, alt: '' })) : el('div', { class: 'adm-home-pic empty ' + shape }, el('span', {}, 'No photo')),
+          el('div', { class: 'adm-row-act' },
+            picker(url ? 'Change photo' : label, async (file, btn) => {
+              btn.disabled = true; btn.textContent = 'Uploading…';
+              try { const up = await uploadPhoto(file, maxW); setUrl(up.url); draw(); homeChanged(); }
+              catch (e) { u.toast(e.message); btn.disabled = false; btn.textContent = url ? 'Change photo' : label; }
+            }, 'solid'),
+            url ? el('button', { class: 'adm-link' + (fallback ? '' : ' danger'), type: 'button', onclick: () => { setUrl(''); draw(); homeChanged(); } }, fallback ? 'Use the built-in photo' : 'Remove the banner') : null));
+      };
+      draw(); return box;
+    };
+    const cardEditor = (i, title, where) => {
+      const c = d.cards[i];
+      return section(title, where,
+        el('div', { class: 'adm-home-card' },
+          photoBox(() => c.image, HOME_PIC[i], v => { if (v) c.image = v; else c.image = ''; }, 'Change photo', 1400, true),
+          el('div', { class: 'adm-home-fields' },
+            el('div', { class: 'adm-2col' }, txt(c, 'label', 'Small label', 'Tales & Tidings'), txt(c, 'title', 'Title', 'Digital invitations')),
+            txt(c, 'text', 'Text', '', null, true),
+            txt(c, 'cta', 'Link words', 'Create yours →'))),
+        el('small', { class: 'adm-help' }, 'Wide photos work best (about 16 by 10). Use photos you took or have permission to use.'));
+    };
+    // the photos further down the page (window.TB_HOME_SLOTS): a small grid of photo boxes for one group
+    if (!d.photos || typeof d.photos !== 'object') d.photos = {};
+    const slotGrid = group => el('div', { class: 'adm-home-grid' }, (window.TB_HOME_SLOTS || []).filter(sl => sl.group === group).map(sl =>
+      el('div', { class: 'adm-home-slot' }, el('b', {}, sl.label),
+        photoBox(() => d.photos[sl.key] || '', '../assets/tb/' + sl.file + '.jpg', v => { if (v) d.photos[sl.key] = v; else delete d.photos[sl.key]; }, 'Change photo', sl.max, sl.shape))));
+    main.append(...[
+      head('Home page', 'The top of the Tales & Blooms home page. Your changes show on the site when you press Save changes.', el('a', Object.assign({ class: 'adm-btn' }, ext(SITE)), 'Open the home page ↗')),
+      section('Heading', 'The words at the very top of the home page.',
+        txt(d, 'eyebrow', 'Small line above', 'Tales & Blooms · Adimali, Kerala'),
+        el('div', { class: 'adm-2col' }, txt(d, 'title', 'Heading', 'Everything for your'), txt(d, 'titleEm', 'Heading, in coloured italics', 'wedding day', 'Shown straight after the heading.')),
+        txt(d, 'lead', 'Text under the heading', '', null, true)),
+      section('Banner photo', 'Optional. A wide photo behind the heading and the two cards, softened so the words stay easy to read. Without one, the home page has its soft pink background.',
+        photoBox(() => d.banner, '', v => { d.banner = v; }, 'Add a banner photo', 2000, true),
+        el('label', { class: 'adm-check' }, el('input', { type: 'checkbox', checked: d.decorations !== false, onchange: e => { d.decorations = e.target.checked; homeChanged(); } }), 'Show the leaves, little white flowers and ribbon in the corners')),
+      cardEditor(0, 'Invitations card', 'The left card. It opens the invitation designs.'),
+      cardEditor(1, 'Bouquets card', 'The right card. It opens the Blooms by Bincy shop.'),
+      section('Showcase: Bouquets slide', 'The sliding section under the cards. The big arch photos take turns every few seconds; the small round photo sits on its corner.',
+        slotGrid('bouquets'), el('small', { class: 'adm-help' }, 'Upright photos work best for the arch (about 3 by 4). The round one is cut to a circle, so keep the bouquet in the middle.')),
+      section('Showcase: Bridal party slide', 'The third slide of the same section.', slotGrid('party')),
+      section('Bouquet gallery', 'The “Bouquets for your big day” photo cards. Each card shows its name (Bridal, Cascade and so on) over the bottom of the photo.',
+        slotGrid('gallery'), el('small', { class: 'adm-help' }, 'The photos are cut to fit each card, so keep the flowers near the middle. Use photos you took or have permission to use.')),
+      section('Wedding package line', 'The link under the two cards.',
+        el('div', { class: 'adm-2col' }, txt(d, 'packBold', 'In bold', 'Planning both?'), txt(d, 'packText', 'Then', 'Ask about a wedding package →')),
+        el('label', { class: 'adm-check' }, el('input', { type: 'checkbox', checked: d.showPack !== false, onchange: e => { d.showPack = e.target.checked; homeChanged(); } }), 'Show this line')),
+      home.fromDb ? el('details', { class: 'adm-card adm-danger' }, el('summary', {}, 'Go back to the built-in home page'),
+        el('p', { class: 'adm-help' }, 'Removes everything saved here, so the home page shows its built-in words and photos again. Uploaded photos stay in storage.'),
+        el('button', { class: 'adm-btn danger', type: 'button', onclick: async () => {
+          if (!confirm('Remove all saved home page changes and go back to the built-in version?')) return;
+          try { await rpc('admin_reset_content', { p_key: 'home' }); home = null; u.toast('The home page is back to the built-in version.'); render(); } catch (e) { u.toast(e.message); }
+        } }, 'Go back to the built-in home page')) : null,
+      homeSaveBar()].filter(Boolean));
+  }
+
+  function homeSaveBar() {
+    const status = el('span', { class: 'adm-status', role: 'status' });
+    const discard = el('button', { class: 'adm-btn', type: 'button', onclick: () => {
+      if (!confirm('Throw away the changes you have not saved?')) return;
+      home.data = JSON.parse(home.savedJson); render();
+    } }, 'Discard');
+    const save = el('button', { class: 'adm-btn solid', type: 'button', onclick: async () => {
+      const d = home.data;
+      if (!String(d.title || '').trim() && !String(d.titleEm || '').trim()) { alert('Please fill in the heading first.'); return; }
+      save.disabled = true; homeBar.update('Saving…');
+      try {
+        d.savedAt = new Date().toISOString();
+        const t = await rpc('admin_save_content', { p_key: 'home', p_data: d });
+        home.savedJson = JSON.stringify(d); home.fromDb = true;
+        home.info = { updated_at: t || new Date().toISOString(), updated_by_email: (B.user() || {}).email || '' };
+        homeChanged(); u.toast('Saved. The home page now shows your changes.');
+      } catch (e) { save.disabled = false; homeBar.update('Not saved: ' + e.message); }
+    } }, 'Save changes');
+    homeBar = el('div', { class: 'adm-savebar' }, el('div', { class: 'adm-savebar-in' }, status, el('div', { class: 'adm-savebar-act' }, discard, save)));
+    homeBar.update = note => {
+      const dirty = homeDirty();
+      homeBar.classList.toggle('is-dirty', dirty); discard.hidden = !dirty; save.disabled = !dirty;
+      status.textContent = note || (dirty ? 'You have changes that are not on the home page yet.'
+        : home.info ? 'All saved · last saved ' + when(home.info.updated_at) + (home.info.updated_by_email ? ' by ' + home.info.updated_by_email : '')
+        : 'The home page shows its built-in words and photos. Saving here takes over from them.');
+    };
+    homeBar.update();
+    return homeBar;
+  }
+
   /* ---------- invitation pages ---------- */
   const TPL = { garden: 'Night garden letter', quest: 'Little love quest', 'ask-date': 'Will you go out with me?', 'ask-sorry': 'I’m sorry (please?)', birthday: 'Birthday party',
     wedding: 'Classic floral wedding', 'wedding-hindu': 'Hindu wedding', 'wedding-muslim': 'Muslim wedding (Nikah)', 'wedding-christian': 'Christian wedding', 'wedding-modern': 'Modern minimal wedding', celestial: 'Celestial traditional wedding' };
@@ -707,6 +916,6 @@
     load(true);
   }
 
-  window.addEventListener('beforeunload', e => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (isDirty() || homeDirty()) { e.preventDefault(); e.returnValue = ''; } });
   boot();
 })();

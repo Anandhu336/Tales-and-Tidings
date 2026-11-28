@@ -148,32 +148,43 @@
   const TB = () => window.TB;
   const waHref = text => TB() ? TB().waLink(text) : u.waLink('', text);
   /* "#/designs", "#/packages"... from the header and footer: parts of the home page */
-  const SECTIONS = { packages: '#lp-packages', faq: '#lp-faq', bouquets: '#lp-blooms' };
+  const SECTIONS = { packages: '#lp-packages', faq: '#lp-faq', bouquets: '#tbb' };
 
-  /* photos and the soft flower decorations are in assets/tb/home-*.jpg / .webp */
-  const tbPhoto = (name, alt) => el('img', { src: `assets/tb/${name}-560.jpg`, srcset: `assets/tb/${name}-560.jpg 560w, assets/tb/${name}-1120.jpg 1120w`,
-    sizes: '(min-width: 760px) 460px, 100vw', alt, width: '560', height: '327', loading: 'eager', decoding: 'async' });
-  const tbHero = () => el('section', { class: 'tb-hero' },
-    el('div', { class: 'tb-deco tb-deco-leaves', 'aria-hidden': 'true' }),
-    el('div', { class: 'tb-deco tb-deco-gyp', 'aria-hidden': 'true' }),
-    el('div', { class: 'tb-deco tb-deco-ribbon', 'aria-hidden': 'true' }),
-    el('div', { class: 'lp-in' },
-    el('p', { class: 'tb-eyebrow' }, 'Tales & Blooms · Adimali, Kerala'),
-    el('h1', { html: 'Everything for your <em>wedding day</em>' }),
-    el('p', { class: 'tb-lead' }, 'Digital invitations your guests open with one tap, and bespoke bouquets handmade for your dress and your colours.'),
-    el('div', { class: 'tb-heart', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 22" width="16" height="15"><path d="M12 21s-9-5.6-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.4-9 12-9 12z" fill="currentColor"/></svg>' }),
-    el('div', { class: 'tb-choices' },
-      el('a', { class: 'tb-choice', href: '#/invitations' },
-        el('div', { class: 'tb-pic' }, tbPhoto('home-invite', 'A wedding invitation for Daniel and Grace with a green envelope and a gold seal')),
-        el('div', { class: 'tb-txt' }, el('small', {}, 'Tales & Tidings'), el('h2', {}, 'Digital invitations'),
-          el('p', {}, 'Wedding invites, birthdays and letters with photos, maps and music. Free to create and preview.'),
-          el('span', { class: 'tb-go' }, 'Create yours →'))),
-      el('a', { class: 'tb-choice bq', href: BLOOMS_URL },
-        el('div', { class: 'tb-pic' }, tbPhoto('home-bouquet', 'A colourful bridal bouquet resting on a chair beside a veil')),
-        el('div', { class: 'tb-txt' }, el('small', {}, 'Blooms by Bincy'), el('h2', {}, 'Handmade bouquets'),
-          el('p', {}, 'Bridal, cascade and round bouquets for Kerala Christian weddings, made to order in Adimali, Idukki.'),
-          el('span', { class: 'tb-go' }, 'See the bouquets →')))),
-    el('a', { class: 'tb-pack-link', href: '#/packages' }, el('b', {}, 'Planning both?'), ' Ask about a wedding package →')));
+  /* the top of the home page: words, cards and an optional banner photo come from the admin page ("Home page"),
+     through js/home-content.js (window.TB_HOME); built-in photos and decorations are in assets/tb/home-*.jpg / .webp */
+  const HOME_PICS = ['home-invite', 'home-bouquet'];
+  const HOME_ALTS = ['A wedding invitation for Daniel and Grace with a green envelope and a gold seal', 'A colourful bridal bouquet resting on a chair beside a veil'];
+  const tbPhoto = (c, i) => /^https:\/\//.test(c.image || '')
+    ? el('img', { src: c.image, alt: c.alt || c.title || '', width: '560', height: '327', decoding: 'async' })
+    : el('img', { src: `assets/tb/${HOME_PICS[i]}-560.jpg`, srcset: `assets/tb/${HOME_PICS[i]}-560.jpg 560w, assets/tb/${HOME_PICS[i]}-1120.jpg 1120w`,
+      sizes: '(min-width: 760px) 520px, 100vw', alt: HOME_ALTS[i], width: '560', height: '327', decoding: 'async' });
+  const tbHero = () => {
+    const H = window.TB_HOME || window.TB_HOME_DEFAULT || { cards: [{}, {}] };
+    const banner = /^https:\/\//.test(H.banner || '');
+    const card = (i, href, cls) => { const c = H.cards[i] || {};
+      return el('a', { class: 'tb-choice' + (cls ? ' ' + cls : ''), href },
+        el('div', { class: 'tb-pic' }, tbPhoto(c, i)),
+        el('div', { class: 'tb-txt' }, c.label ? el('small', {}, c.label) : null, el('h2', {}, c.title || ''),
+          c.text ? el('p', {}, c.text) : null, el('span', { class: 'tb-go' }, c.cta || 'Open →'))); };
+    if (!homeLoaded) setTimeout(() => { const w = document.querySelector('.tb-hero.tb-wait'); if (w) w.classList.remove('tb-wait'); }, 1500);
+    return el('section', { class: 'tb-hero' + (banner ? ' has-banner' : '') + (homeLoaded ? '' : ' tb-wait'), style: banner ? `--tb-banner:url("${String(H.banner).replace(/["\\]/g, '')}")` : null },
+      banner ? el('div', { class: 'tb-banner', 'aria-hidden': 'true' }) : null,
+      H.decorations === false ? null : [
+        el('div', { class: 'tb-deco tb-deco-leaves', 'aria-hidden': 'true' }),
+        el('div', { class: 'tb-deco tb-deco-gyp', 'aria-hidden': 'true' }),
+        el('div', { class: 'tb-deco tb-deco-ribbon', 'aria-hidden': 'true' })],
+      el('div', { class: 'lp-in' },
+      H.eyebrow ? el('p', { class: 'tb-eyebrow' }, H.eyebrow) : null,
+      el('h1', {}, H.title || '', H.titleEm ? [' ', el('em', {}, H.titleEm)] : null),
+      H.lead ? el('p', { class: 'tb-lead' }, H.lead) : null,
+      el('div', { class: 'tb-heart', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 22" width="16" height="15"><path d="M12 21s-9-5.6-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.4-9 12-9 12z" fill="currentColor"/></svg>' }),
+      el('div', { class: 'tb-choices' }, card(0, '#/invitations'), card(1, BLOOMS_URL, 'bq')),
+      H.showPack === false ? null : el('a', { class: 'tb-pack-link', href: '#/packages' }, H.packBold ? el('b', {}, H.packBold) : null, H.packBold ? ' ' : null, H.packText || '')));
+  };
+  /* the saved version arrived after the page was drawn: swap the top of the page for the new one */
+  const tbHeroRefresh = () => { const old = document.querySelector('.lp .tb-hero'); if (old) old.replaceWith(tbHero()); };
+  let homeLoaded = !window.TBHomeLate;
+  if (window.TBHomeLate) window.TBHomeLate.then(() => { homeLoaded = true; tbHeroRefresh(); homePicsRefresh(); });
 
   const packagesSection = () => el('section', { class: 'tb-pack', id: 'lp-packages' }, el('div', { class: 'lp-in' },
     el('div', { class: 'tb-pack-card' },
@@ -185,111 +196,146 @@
         el('a', { class: 'tb-pack-btn', href: waHref('Hello Tales & Blooms! I would like to ask about a wedding package (invitation + bouquets). Our wedding date is: '), target: '_blank', rel: 'noopener' }, 'Ask about a package on WhatsApp'),
         el('a', { class: 'tb-pack-more', href: '#/invitations' }, 'Or start with the invitation')))));
 
-  /* little bouquet-style icons in the Blooms by Bincy look (like its Instagram highlight covers): mist shapes on dusty blue */
-  const MIST = '#F2F5F8', DUSTY = '#5B7895';
-  const flower = (cx, cy, r, petal, centre) => [0, 1, 2, 3, 4, 5].map(k => { const a = k * Math.PI / 3;
-    return `<circle cx="${(cx + Math.cos(a) * r * .56).toFixed(1)}" cy="${(cy + Math.sin(a) * r * .56).toFixed(1)}" r="${(r * .44).toFixed(1)}" fill="${petal}"/>`; }).join('') +
-    `<circle cx="${cx}" cy="${cy}" r="${(r * .3).toFixed(1)}" fill="${centre}"/>`;
-  const svg64 = inner => `<svg viewBox="0 0 64 64" aria-hidden="true">${inner}</svg>`;
-  const BOUQUET_STYLES = [
-    ['Bridal', 'For the bride', svg64(flower(32, 32, 22, MIST, DUSTY))],
-    ['Cascade', 'Flowing and graceful', svg64(`<path d="M32 6C24 17 14 29 14 40a18 18 0 0 0 36 0C50 29 40 17 32 6Z" fill="${MIST}"/>` + flower(32, 40, 11, DUSTY, MIST))],
-    ['Round', 'Soft and timeless', svg64(flower(23, 26, 12, MIST, DUSTY) + flower(41, 26, 12, MIST, DUSTY) + flower(32, 42, 12, MIST, DUSTY))],
-    ['Bridesmaids', 'Matched to the bride’s', svg64(flower(22, 36, 13, MIST, DUSTY) + flower(44, 28, 9, MIST, DUSTY))],
-    ['Flower girl', 'Little baskets', svg64(`<path d="M20 33a12 13 0 0 1 24 0" fill="none" stroke="${MIST}" stroke-width="3.5" stroke-linecap="round"/><path d="M13 33h38l-4.5 17a4 4 0 0 1-3.9 3H21.4a4 4 0 0 1-3.9-3Z" fill="${MIST}"/>` + flower(32, 42, 8, DUSTY, MIST))],
-    ['Baptism', 'For a baby’s day', svg64(`<path d="M32 10v30M22 20h20" stroke="${MIST}" stroke-width="4" stroke-linecap="round"/>` + flower(40, 46, 10, MIST, DUSTY))]
+  /* "Bouquets for your big day": the Blooms by Bincy shop (blooms/) as a photo gallery (a 3-column bento grid; 2 columns on phones).
+     Cards fade up one after another when scrolled into view, photos zoom on hover, and on desktop the cards tilt with the mouse.
+     Photos: assets/tb/tbb-*.jpg and tb-bouquet-*.jpg (+ .webp). Styles: the .tbb rules in css/app.css. */
+  const TBB_CARDS = [ // grid area, photo slot (js/home-content.js), name, note, tall
+    ['bridal', 'g-bridal', 'Bridal', 'For the bride', true],
+    ['cascade', 'g-cascade', 'Cascade', 'Flowing and graceful', false],
+    ['round', 'g-round', 'Round', 'Soft and timeless', true],
+    ['maids', 'g-maids', 'Bridesmaids', 'Matched to the bride’s', true],
+    ['girl', 'g-girl', 'Flower girl', 'Little baskets', false],
+    ['baptism', 'g-baptism', 'Baptism', 'For a baby’s day', false]
   ];
-  const bloomsSection = () => el('section', { class: 'lp-blooms', id: 'lp-blooms' }, el('div', { class: 'lp-in' },
-    el('div', { class: 'lpb-copy' },
-      el('img', { class: 'lpb-logo', src: 'assets/blooms/logo/logo.svg', alt: 'Blooms by Bincy', width: '180', height: '94', loading: 'lazy' }),
-      el('h2', {}, 'Bouquets for your big day'),
-      el('p', {}, 'Handmade bouquets for Kerala Christian weddings, made to order in Adimali, Idukki, in the colours of your day.'),
-      el('div', { class: 'lpb-cta' }, el('a', { class: 'lpb-btn', href: BLOOMS_URL }, 'See the bouquets'),
-        el('a', { class: 'lpb-link', href: BLOOMS_URL + '#how' }, 'How to order'))),
-    el('ul', { class: 'lpb-styles', 'aria-label': 'Bouquet styles' }, BOUQUET_STYLES.map(([name, note, icon]) =>
-      el('li', {}, el('a', { href: BLOOMS_URL }, el('span', { class: 'lpb-ic', html: icon }), el('b', {}, name), el('small', {}, note)))))));
+  const bloomsSection = () => el('section', { class: 'tbb', id: 'tbb', 'aria-labelledby': 'tbb-title', html: `
+    <div class="tbb-blob a" aria-hidden="true"></div><div class="tbb-blob b" aria-hidden="true"></div>
+    <div class="tbb-wrap">
+      <div class="tbb-intro tbb-reveal">
+        <img class="tbb-logo" src="assets/blooms/logo/logo.svg" alt="Blooms by Bincy" width="240" height="96" loading="lazy">
+        <h2 class="tbb-title" id="tbb-title">Bouquets for your <em>big day</em></h2>
+        <p class="tbb-lead">Handmade bouquets for Kerala Christian weddings, made to order in Adimali, Idukki, in the colours of your day.</p>
+        <div class="tbb-stats"><div><b>6</b><span>bouquet styles</span></div><div><b>100%</b><span>handmade to order</span></div><div><b>Idukki</b><span>delivery</span></div></div>
+        <div class="tbb-cta"><a class="tbb-btn" href="${BLOOMS_URL}">See the bouquets</a><a class="tbb-link" href="${BLOOMS_URL}#how">How to order</a></div>
+      </div>
+      <div class="tbb-grid">${TBB_CARDS.map(([area, key, name, note, tall]) => `
+        <a class="tbb-card${tall ? ' tall' : ''} tbb-reveal" href="${BLOOMS_URL}" style="grid-area:${area}">
+          ${homePic(key)}
+          <span class="tbb-cap"><b>${name}</b><small>${note}</small><i aria-hidden="true">→</i></span>
+        </a>`).join('')}
+      </div>
+    </div>` });
+  // the fade-up and the mouse tilt; returns a function that stops them (when leaving the home page)
+  const tbbMotion = () => {
+    const root = $('#tbb'); if (!root) return () => {};
+    const items = root.querySelectorAll('.tbb-reveal');
+    let io = null;
+    if (!('IntersectionObserver' in window)) items.forEach(n => n.classList.add('in'));
+    else {
+      io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15 });
+      items.forEach(n => io.observe(n));
+    }
+    if (matchMedia('(hover:hover) and (min-width:981px)').matches && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+      root.querySelectorAll('.tbb-card').forEach(c => {
+        // the quick tilt transition only once the card has faded in, so it does not cut the fade short
+        c.addEventListener('mousemove', e => { if (!c.classList.contains('in')) return; const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+          c.style.transition = 'transform .4s ease'; c.style.transform = `perspective(800px) rotateY(${x * 5}deg) rotateX(${-y * 5}deg)`; });
+        c.addEventListener('mouseleave', () => { c.style.transform = ''; });
+      });
+    }
+    return () => { if (io) io.disconnect(); };
+  };
 
-  /* ---------------- the swipeable panel on the home page: invitations first, then Blooms by Bincy ----------------
-     Swipe on a phone, or use the arrows and labelled tabs. It moves on by itself (a line fills in the tab)
-     until someone touches it, and waits while it is off screen or under the mouse. */
-  const BLUSH = '#E9B9C4', SKY = '#DCE6EF', LEAF = '#9BB08C', LEAF_D = '#7E9670', WHITE = '#fff';
-  const petals = (cx, cy, r, fill, off) => [0, 1, 2, 3, 4, 5].map(k => { const a = k * Math.PI / 3 + off;
-    return `<circle cx="${(cx + Math.cos(a) * r * .56).toFixed(1)}" cy="${(cy + Math.sin(a) * r * .56).toFixed(1)}" r="${(r * .44).toFixed(1)}" fill="${fill}"/>`; }).join('');
-  /* one flower (two rings of petals) that blooms in after d seconds; leaves grow out the same way */
-  const bloom = (cx, cy, r, petal, inner, centre, d) => `<g class="fl" style="--d:${d}s">${petals(cx, cy, r, petal, 0)}${petals(cx, cy, r * .62, inner, Math.PI / 6)}<circle cx="${cx}" cy="${cy}" r="${(r * .2).toFixed(1)}" fill="${centre}"/></g>`;
-  const leaves = (cx, cy, rad, angles, d, size) => angles.map((a, i) => { const t = a * Math.PI / 180, x = (cx + Math.cos(t) * rad).toFixed(1), y = (cy + Math.sin(t) * rad).toFixed(1);
-    return `<g class="lf" style="--d:${(d + i * .04).toFixed(2)}s"><ellipse cx="${x}" cy="${y}" rx="${size * .32}" ry="${size}" fill="${i % 2 ? LEAF_D : LEAF}" transform="rotate(${a + 90} ${x} ${y})"/></g>`; }).join('');
-  const bow = (x, y) => `<path d="M${x} ${y}c-30-22-46-6-34 8 8 9 22 2 34-8zm0 0c30-22 46-6 34 8-8 9-22 2-34-8z" fill="${BLUSH}"/><path d="M${x} ${y + 2}l-22 70M${x} ${y + 2}l20 72" stroke="${BLUSH}" stroke-width="6" stroke-linecap="round"/>`;
-  const artSvg = inner => `<svg viewBox="0 0 360 420" aria-hidden="true"><g class="bq-sway">${inner}</g></svg>`;
-  /* the bride's bouquet: a full round of white, blush and sky flowers on a ribbon-wrapped handle */
-  const bridalArt = () => artSvg(
-    leaves(180, 165, 112, [-165, -138, -112, -86, -60, -34, -8, 172, 198, 18], 0, 36) +
-    `<path d="M163 240L170 395Q180 405 190 395L197 240Z" fill="${SKY}" stroke="${DUSTY}" stroke-opacity=".3" stroke-width="2"/><path d="M166 318h28M167 340h26M168 362h24" stroke="${BLUSH}" stroke-width="6" opacity=".7"/>` + bow(180, 292) +
-    bloom(180, 92, 30, MIST, WHITE, DUSTY, .15) + bloom(110, 132, 34, WHITE, MIST, BLUSH, .25) + bloom(250, 132, 34, WHITE, MIST, BLUSH, .3) +
-    bloom(94, 202, 27, SKY, WHITE, DUSTY, .4) + bloom(266, 202, 27, SKY, WHITE, DUSTY, .45) +
-    bloom(138, 236, 30, BLUSH, '#F6DDE3', WHITE, .5) + bloom(222, 236, 30, BLUSH, '#F6DDE3', WHITE, .55) +
-    bloom(180, 170, 50, WHITE, '#F7F3EE', DUSTY, .65) + bloom(136, 106, 20, BLUSH, WHITE, DUSTY, .75) + bloom(224, 106, 20, BLUSH, WHITE, DUSTY, .8) +
-    [[72, 160], [288, 160], [128, 66], [232, 66], [180, 238], [60, 232], [300, 232]].map(([x, y], i) => `<g class="fl" style="--d:${(.9 + i * .06).toFixed(2)}s"><circle cx="${x}" cy="${y}" r="5" fill="${WHITE}"/><circle cx="${x}" cy="${y}" r="1.8" fill="${DUSTY}"/></g>`).join(''));
-  /* the rest of the bridal party: two bridesmaid posies, a flower girl basket and the groom's buttonhole */
-  const posy = (x, y, d) => `<path d="M${x - 7} ${y + 30}L${x - 4} ${y + 118}Q${x} ${y + 124} ${x + 4} ${y + 118}L${x + 7} ${y + 30}Z" fill="${SKY}" stroke="${DUSTY}" stroke-opacity=".3" stroke-width="2"/><path d="M${x - 6} ${y + 70}h12M${x - 5} ${y + 86}h10" stroke="${BLUSH}" stroke-width="5" opacity=".7"/>` +
-    leaves(x, y + 4, 52, [-160, -125, -90, -55, -20, 160, 20], d, 22) +
-    bloom(x - 30, y - 4, 20, WHITE, MIST, BLUSH, d + .1) + bloom(x + 30, y - 4, 20, WHITE, MIST, BLUSH, d + .15) + bloom(x, y - 30, 18, SKY, WHITE, DUSTY, d + .2) +
-    bloom(x - 16, y + 24, 18, BLUSH, '#F6DDE3', WHITE, d + .25) + bloom(x + 16, y + 24, 18, BLUSH, '#F6DDE3', WHITE, d + .3) + bloom(x, y + 2, 28, WHITE, '#F7F3EE', DUSTY, d + .35);
-  const partyArt = () => artSvg(
-    posy(78, 150, .1) + posy(282, 150, .25) +
-    leaves(180, 82, 26, [-150, -30, 200, -20], .5, 16) + `<path d="M180 96l-4 44" stroke="${LEAF_D}" stroke-width="4" stroke-linecap="round"/>` + bloom(180, 80, 20, WHITE, BLUSH, DUSTY, .6) +
-    `<path d="M128 300a52 62 0 0 1 104 0" fill="none" stroke="${DUSTY}" stroke-width="7" stroke-linecap="round"/>` +
-    leaves(180, 300, 54, [-175, -150, -30, -5, 190], .7, 20) +
-    bloom(144, 294, 22, BLUSH, '#F6DDE3', WHITE, .8) + bloom(216, 294, 22, BLUSH, '#F6DDE3', WHITE, .85) + bloom(180, 284, 26, WHITE, MIST, DUSTY, .9) +
-    `<path d="M114 302h132l-15 74a8 8 0 0 1-8 6h-86a8 8 0 0 1-8-6Z" fill="${SKY}"/><path d="M120 322h120M124 342h112M128 362h104" stroke="${DUSTY}" stroke-width="2.5" opacity=".45"/>`);
-  const bqArt = (art, chipIcon, chipHtml) => el('div', { class: 'lp-art' }, el('div', { class: 'lp-blob' }), ['a', 'b', 'c', 'd', 'e', 'f'].map(k => el('i', { class: 'lp-spark ' + k }, '✦')),
-    [8, 24, 46, 62, 78, 90].map((x, i) => el('i', { class: 'bq-petal', style: `left:${x}%;--d:${-i * 1.6}s;--x:${i % 2 ? -50 : 60}px` + (i % 3 ? '' : ';background:#fff') })),
-    el('div', { class: 'bq-art', html: art }),
-    el('div', { class: 'lp-chip', html: `<span>${chipIcon}</span>${chipHtml}` }));
-  const bqCopy = (eyebrow, title, text, points, second) => el('div', { class: 'lp-copy' },
-    el('p', { class: 'tb-eyebrow' }, eyebrow),
-    el('h2', { class: 'lp-ttl', html: title }),
-    el('p', {}, text),
-    el('ul', { class: 'bq-points' }, points.map(t => el('li', {}, t))),
-    el('div', { class: 'lp-cta' }, el('a', { class: 'lp-btn', href: BLOOMS_URL }, 'See the bouquets'), second));
-  const bloomsSlides = () => [
-    { cls: 'bq', label: 'Bouquets', node: el('div', { class: 'lp-in' },
-      bqCopy('Blooms by Bincy · Handmade bouquets', 'Every love story deserves to <b>bloom</b>.',
-        'Bridal, cascade and round bouquets, handmade in Adimali, Idukki for Kerala Christian weddings.',
-        ['Made to order for your date', 'Matched to your dress and colours', 'Delivery across Idukki'],
-        el('a', { class: 'lp-link', href: waHref('Hello Blooms by Bincy! I would like to order a wedding bouquet. Our wedding date is: '), target: '_blank', rel: 'noopener' }, 'Order on WhatsApp')),
-      bqArt(bridalArt(), BOUQUET_STYLES[0][2], 'Matched to your<br>dress colours')) },
-    { cls: 'bq party', label: 'Bridal party', node: el('div', { class: 'lp-in' },
-      bqCopy('Blooms by Bincy · For the whole party', 'Flowers for your <b>bridesmaids</b>, flower girls and groom.',
-        'Bridesmaid bouquets to match the bride’s, little flower girl baskets and a buttonhole for the groom. Baptism sets too.',
-        ['Bridesmaid bouquets', 'Flower girl baskets', 'Bride and groom sets'],
-        el('a', { class: 'lp-link', href: BLOOMS_URL + '#how' }, 'How to order')),
-      bqArt(partyArt(), BOUQUET_STYLES[4][2], 'Bridesmaids, flower<br>girl and groom')) }
-  ];
-  const SHOW_MS = [11000, 7000, 7000]; // how long each slide stays: the invitation phone is playing, so it gets longer
-  function heroShow(slides) {
-    let cur = 0, t = 0, auto = !u.RM, hover = false, seen = true;
-    const track = el('div', { class: 'lp-track' }, slides.map((x, i) => el('div', { class: 'lp-slide ' + x.cls + (i ? '' : ' on'), role: 'group', 'aria-roledescription': 'slide', 'aria-label': (i + 1) + ' of ' + slides.length + ': ' + x.label }, x.node)));
-    const go = i => track.scrollTo({ left: i * track.clientWidth, behavior: u.RM ? 'auto' : 'smooth' });
-    const stop = () => { auto = false; sec.classList.add('still'); };
-    const dots = slides.map((x, i) => el('button', { class: 'lp-dot' + (i ? '' : ' on'), type: 'button', 'aria-label': 'Show ' + x.label, onclick: () => { stop(); go(i); } }, el('span', {}, x.label), el('i')));
-    const arrow = (d, label, txt) => el('button', { class: 'lp-arr ' + (d < 0 ? 'prev' : 'next'), type: 'button', 'aria-label': label, onclick: () => { stop(); go((cur + d + slides.length) % slides.length); } }, txt);
-    const sec = el('section', { class: 'lp-hero lp-show', 'aria-roledescription': 'carousel', 'aria-label': 'Invitations and bouquets' },
-      el('div', { class: 'lp-dots' }, dots), track, arrow(-1, 'Previous slide', '‹'), arrow(1, 'Next slide', '›'));
-    const set = i => { if (i === cur || !track.children[i]) return; cur = i; t = 0;
-      [...track.children].forEach((x, k) => x.classList.toggle('on', k === i)); dots.forEach((x, k) => { x.classList.toggle('on', k === i); x.style.setProperty('--p', 0); }); };
-    track.addEventListener('scroll', () => set(Math.round(track.scrollLeft / track.clientWidth)), { passive: true });
-    ['pointerdown', 'keydown'].forEach(ev => track.addEventListener(ev, stop, { passive: true }));
-    track.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) stop(); }, { passive: true });
-    sec.addEventListener('mouseenter', () => { hover = true; }); sec.addEventListener('mouseleave', () => { hover = false; });
-    if ('IntersectionObserver' in window) new IntersectionObserver(es => { seen = es[0].isIntersecting; }).observe(sec);
-    if (auto) lpTimers.push(setInterval(() => {
-      if (!auto || hover || !seen || document.hidden) return;
-      const ms = SHOW_MS[cur] || 7000; t += 100; dots[cur].style.setProperty('--p', Math.min(1, t / ms).toFixed(3));
-      if (t >= ms) go((cur + 1) % slides.length);
-    }, 100));
-    return sec;
+  /* ---------------- the photo showcase on the home page (Invitations, Bouquets, Bridal party) ----------------
+     The Invitations slide keeps its earlier design (a phone playing a sample invitation; built in home()). The other two have a church-window arch of photos that crossfade with a slow zoom, a gold outline that draws in,
+     a round photo and a glass badge that pop in and float, and petals falling. Slides move on every 8 s (photos every 4 s),
+     wait under the mouse, and change with the tabs, the arrows or the left/right keys. Below 900px the photo sits on top.
+     Photos: assets/tb/tb-*.jpg (+ .webp). Styles: the .tbs rules in css/app.css. */
+  const TBS_SLIDE_MS = 8000, TBS_PHOTO_MS = 4000;
+  let tbsTimers = { slide: 0, photo: 0 };
+  /* a photo slot (window.TB_HOME_SLOTS in js/home-content.js): the photo uploaded on the admin page ("Home page"), or the built-in one (.webp + .jpg) */
+  const homeSlot = key => (window.TB_HOME_SLOTS || []).find(x => x.key === key) || { file: key, alt: '' };
+  const homeUpload = key => { const v = ((window.TB_HOME || {}).photos || {})[key]; return /^https:\/\//.test(v || '') ? v : ''; };
+  const homePic = (key, cls) => {
+    const sl = homeSlot(key), up = homeUpload(key), c = cls ? ` class="${cls}"` : '', a = `alt="${u.esc(sl.alt)}" loading="lazy" decoding="async"`;
+    return `<picture data-ph="${u.esc(key)}" data-up="${u.esc(up)}">` + (up ? `<img${c} src="${u.esc(up)}" ${a}>`
+      : `<source srcset="assets/tb/${sl.file}.webp" type="image/webp"><img${c} src="assets/tb/${sl.file}.jpg" ${a}>`) + '</picture>';
+  };
+  // the saved version arrived after the page was drawn: swap only the photos that changed (keeping their classes, e.g. the one showing)
+  const homePicsRefresh = () => document.querySelectorAll('.lp picture[data-ph]').forEach(p => {
+    if (p.dataset.up === homeUpload(p.dataset.ph)) return;
+    const im = p.querySelector('img'); p.outerHTML = homePic(p.dataset.ph, im ? im.className : '');
+  });
+  const tbsSlide = (i, s) => `<article class="tbs-slide" data-i="${i}" role="group" aria-roledescription="slide" aria-label="${i + 1} of 3: ${s.tab}">
+      <div class="tbs-copy">
+        <p class="tbs-eyebrow">${s.eyebrow}</p>
+        <h2 class="tbs-title">${s.title}</h2>
+        <p class="tbs-lead">${s.lead}</p>
+        ${s.list ? `<ul class="tbs-list">${s.list.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+        <div class="tbs-cta"><a class="tbs-btn" href="${s.btn[1]}">${s.btn[0]}</a><a class="tbs-link" href="${s.link[1]}"${s.link[2] ? ' target="_blank" rel="noopener"' : ''}>${s.link[0]}</a></div>
+      </div>
+      <div class="tbs-visual">
+        <svg class="tbs-arch-line" viewBox="0 0 400 520" aria-hidden="true"><path d="M10 515V200A190 190 0 0 1 390 200V515"/></svg>
+        <div class="tbs-arch">${s.arch.map((key, k) => homePic(key, 'tbs-kb' + (k ? '' : ' on'))).join('')}</div>
+        <div class="tbs-round">${homePic(s.round)}</div>
+        <div class="tbs-badge"><span class="tbs-ico" aria-hidden="true">${s.badge[0]}</span>${s.badge[1]}</div>
+      </div>
+    </article>`;
+  function tbShowcase(invNodes) {
+    const S = [
+      { tab: 'Invitations' }, // its own earlier design: the phone preview, handed in by home() as invNodes
+      { tab: 'Bouquets', eyebrow: 'Blooms by Bincy · Handmade bouquets', title: 'Every love story deserves to <em>bloom</em>.',
+        lead: 'Bridal, cascade and round bouquets, handmade in Adimali, Idukki for Kerala Christian weddings.',
+        list: ['Made to order for your date', 'Matched to your dress and colours', 'Delivery across Idukki'],
+        btn: ['See the bouquets', BLOOMS_URL], link: ['Order on WhatsApp', waHref('Hello Blooms by Bincy! I would like to order a wedding bouquet. Our wedding date is: '), true],
+        arch: ['bq-1', 'bq-2', 'bq-3'], round: 'bq-round', badge: ['✿', 'Matched to your<br>dress colours'] },
+      { tab: 'Bridal party', eyebrow: 'Blooms by Bincy · For the whole party', title: 'Flowers for your <em>bridesmaids</em>, flower girls and groom.',
+        lead: 'Bridesmaid bouquets to match the bride’s, little flower girl baskets and a buttonhole for the groom. Baptism sets too.',
+        list: ['Bridesmaid bouquets', 'Flower girl baskets', 'Bride and groom sets'],
+        btn: ['See the bouquets', BLOOMS_URL], link: ['How to order', BLOOMS_URL + '#how'],
+        arch: ['party-1', 'party-2'], round: 'party-round', badge: ['❀', 'Bridesmaids, flower<br>girl and groom'] }];
+    const root = el('section', { class: 'tbs', id: 'tbs', 'aria-roledescription': 'carousel', 'aria-label': 'Tales and Blooms highlights', html:
+      `<div class="tbs-petals" aria-hidden="true">${'<i></i>'.repeat(10)}</div>
+      <div class="tbs-tabs" role="tablist">${S.map((s, i) => `<button type="button" role="tab" class="tbs-tab" data-go="${i}">${s.tab}</button>`).join('')}</div>
+      <div class="tbs-stage">${S.map((s, i) => i === 0 ? '<article class="tbs-slide inv" data-i="0" role="group" aria-roledescription="slide" aria-label="1 of 3: Invitations"></article>' : tbsSlide(i, s)).join('')}</div>
+      <button type="button" class="tbs-arr prev" aria-label="Previous slide">‹</button>
+      <button type="button" class="tbs-arr next" aria-label="Next slide">›</button>
+      <div class="tbs-progress" aria-hidden="true"><span></span></div>` });
+    root.querySelector('.tbs-slide.inv').append(...invNodes);
+    const slides = [...root.querySelectorAll('.tbs-slide')], tabs = [...root.querySelectorAll('.tbs-tab')], bar = root.querySelector('.tbs-progress span');
+    let cur = 0, hover = false;
+    const kb = s => [...s.querySelectorAll('.tbs-kb')];
+    const photos = s => {
+      clearInterval(tbsTimers.photo);
+      const first = kb(s); first.forEach((im, j) => im.classList.toggle('on', j === 0));
+      if (first.length < 2 || u.RM) return;
+      let k = 0;
+      tbsTimers.photo = setInterval(() => { if (document.hidden) return;
+        const imgs = kb(s); // looked up each time: an uploaded photo can replace a built-in one while this runs
+        imgs[k].classList.remove('on'); k = (k + 1) % imgs.length;
+        const n = imgs[k]; n.classList.remove('on'); void n.offsetWidth; n.classList.add('on'); }, TBS_PHOTO_MS);
+    };
+    const go = i => {
+      cur = (i + slides.length) % slides.length;
+      slides.forEach((s, j) => { s.classList.toggle('on', j === cur); s.setAttribute('aria-hidden', String(j !== cur)); s.inert = j !== cur; });
+      tabs.forEach((t, j) => { t.classList.toggle('on', j === cur); t.setAttribute('aria-selected', String(j === cur)); });
+      photos(slides[cur]);
+      clearTimeout(tbsTimers.slide);
+      bar.classList.remove('run'); void bar.offsetWidth;
+      if (u.RM) return;
+      bar.style.setProperty('--d', TBS_SLIDE_MS + 'ms'); bar.style.animationPlayState = hover ? 'paused' : 'running'; bar.classList.add('run');
+      if (!hover) tbsTimers.slide = setTimeout(() => go(cur + 1), TBS_SLIDE_MS);
+    };
+    tabs.forEach(t => t.addEventListener('click', () => go(+t.dataset.go)));
+    root.querySelector('.prev').addEventListener('click', () => go(cur - 1));
+    root.querySelector('.next').addEventListener('click', () => go(cur + 1));
+    root.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') go(cur - 1); if (e.key === 'ArrowRight') go(cur + 1); });
+    // waits while the mouse is over it, carries on from the same slide afterwards
+    root.addEventListener('mouseenter', () => { hover = true; clearTimeout(tbsTimers.slide); bar.style.animationPlayState = 'paused'; });
+    root.addEventListener('mouseleave', () => { hover = false; go(cur); });
+    go(1); // starts on Bouquets
+    return root;
   }
+  const tbShowcaseStop = () => { clearTimeout(tbsTimers.slide); clearInterval(tbsTimers.photo); };
 
   /* ---------------- design cards, shared by the home page and the letters page ---------------- */
   const WEDDING = 'Wedding invitations';
@@ -431,7 +477,7 @@
       const step = t => {
         raf = requestAnimationFrame(step);
         const dt = last ? Math.min(t - last, 60) : 0; last = t;
-        const w = pv.contentWindow; if (!w || !heroOn || document.hidden || !pv.closest('.lp-slide.on')) return; // only while its slide is showing
+        const w = pv.contentWindow; if (!w || !heroOn || document.hidden || !pv.closest('.tbs-slide.on')) return; // only while its slide is showing
         const max = w.document.documentElement.scrollHeight - w.innerHeight;
         if (phase === 'top' || phase === 'bottom') { hold -= dt; if (hold > 0) return;
           if (phase === 'bottom') { y = 0; w.scrollTo({ top: 0, behavior: 'smooth' }); phase = 'top'; hold = 3200; return; }
@@ -441,14 +487,14 @@
       };
       raf = requestAnimationFrame(step);
     };
-    teardown = () => { removeEventListener('message', onMsg); cancelAnimationFrame(raf); lpTimers.forEach(clearInterval); lpTimers = []; if (lpObs) { lpObs.disconnect(); lpObs = null; } heroVisible = () => {}; };
+    teardown = () => { tbShowcaseStop(); removeEventListener('message', onMsg); cancelAnimationFrame(raf); lpTimers.forEach(clearInterval); lpTimers = []; if (lpObs) { lpObs.disconnect(); lpObs = null; } heroVisible = () => {}; };
 
     app().textContent = '';
     app().append(el('div', { class: 'lp' },
       tbHeader(),
-      tbHero('wedding-christian'),
+      tbHero(),
 
-      heroShow([{ cls: 'inv', label: 'Invitations', node: el('div', { class: 'lp-in' },
+      tbShowcase([
         el('div', { class: 'lp-copy' },
           el('p', { class: 'tb-eyebrow' }, 'Tales & Tidings · Digital invitations'),
           el('h2', { class: 'lp-rot', 'aria-live': 'polite' }, el('span', { html: HEADLINES[0] })),
@@ -458,7 +504,7 @@
           B.configured() ? null : el('div', { class: 'notice', html: '<b>Publishing is not switched on yet.</b> You can design and preview everything now. To share pages, connect a free Supabase project: open <code>SETUP.md</code> in this folder and follow the steps.' })),
         el('div', { class: 'lp-art' }, el('div', { class: 'lp-blob' }), ['a', 'b', 'c', 'd', 'e', 'f'].map(k => el('i', { class: 'lp-spark ' + k }, '✦')),
           el('div', { class: 'lp-phone' }, el('i', { class: 'notch' }), el('div', { class: 'scr' }, pv)),
-          el('div', { class: 'lp-chip', html: `<span>${LP_ICON.pin}</span>Find your venue<br>with maps` }))) }, ...bloomsSlides()]),
+          el('div', { class: 'lp-chip', html: `<span>${LP_ICON.pin}</span>Find your venue<br>with maps` }))]),
 
       el('section', { class: 'lp-sec lp-featured' }, el('div', { class: 'lp-in' },
         lpH2('Popular', 'Wedding', ' Designs'),
@@ -479,6 +525,8 @@
 
       TB() ? TB().footer({ base: '' }) : null));
     lpMotion();
+    const tbbStop = tbbMotion(), endHome = teardown;
+    teardown = () => { tbbStop(); endHome(); };
   }
 
   /* ---------------- invitations: every design and all the detail (#/invitations) ---------------- */
@@ -544,10 +592,8 @@
       lpTimers.push(setInterval(() => { if (hold || document.hidden) return; const c = track.firstElementChild, w = c.offsetWidth + 24;
         track.scrollTo({ left: track.scrollLeft + w > track.scrollWidth - track.clientWidth + 4 ? 0 : track.scrollLeft + w, behavior: 'smooth' }); }, 4500));
     }
-    const hero = $('.lp-hero', root);
-    if (hero && 'IntersectionObserver' in window) {
-      new IntersectionObserver(es => { heroVisible(es[0].isIntersecting); }).observe(hero);
-    }
+    const hero = $('.tbs', root);
+    if (hero && 'IntersectionObserver' in window) new IntersectionObserver(es => { heroVisible(es[0].isIntersecting); }).observe(hero);
     if (u.RM || !('IntersectionObserver' in window)) return;
     const groups = ['.lp-sec .lp-h2', '.lp-coll .lp-h2', '.lp-split .lp-in > *', '.lp-checks li', '.lp-panel .tcard', '.lp-featured .tcard', '.lp-featured .lp-h2', '.lp-cta2', '.lp-steps .lp-in > div', '.lp-faq details', '.lp-reviews .lp-h2', '.lp-revs', '.lp-ig', '.lp-foot > .lp-in > div', '.lp .mrow'];
     const items = [];
