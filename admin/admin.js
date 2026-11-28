@@ -223,7 +223,7 @@
     const go = (href, text) => el('a', { class: 'adm-panel-link', href }, text);
     const quick = (href, text, solid, external) => el('a', Object.assign({ class: 'adm-btn small' + (solid ? ' solid' : ''), href }, external ? { target: '_blank', rel: 'noopener' } : {}), text);
 
-    const stats = el('div', { class: 'adm-stats six' }, ['Bouquets in the shop', 'Booked dates ahead', 'Invitation pages', 'Accounts', 'Drafts in progress', 'Real-wedding photos'].map(l => stat('…', l)));
+    const stats = el('div', { class: 'adm-stats six' }, ['Bouquets in the shop', 'Booked dates ahead', 'Publish requests', 'Invitation pages', 'Accounts', 'Real-wedding photos'].map(l => stat('…', l)));
     const left = el('div', { class: 'adm-dash-col' }, el('p', { class: 'adm-help' }, 'Loading…'));
     const right = el('div', { class: 'adm-dash-col' });
     main.append(
@@ -248,13 +248,15 @@
     stats.replaceChildren(
       stat(d ? live.length : '–', 'Bouquets in the shop', d ? (d.products.length - live.length ? (d.products.length - live.length) + ' hidden' : 'all showing') : null, '#bouquets/products'),
       stat(d ? ahead.length : '–', 'Booked dates ahead', ahead[0] ? 'next: ' + longDay(ahead[0]) : 'every date open', '#bouquets/dates'),
-      stat(st.error ? '–' : st.pages, 'Invitation pages', st.error ? null : st.pages_30d + ' new in 30 days', '#invitations'),
+      stat(st.error || st.asked == null ? '–' : st.asked, 'Publish requests', st.error || st.waiting == null ? null : st.waiting + ' not live yet', '#invitations'),
+      stat(st.error ? '–' : st.pages, 'Invitation pages', st.error ? null : st.pages_30d + ' new in 30 days · ' + st.drafts + ' drafts', '#invitations/all'),
       stat(st.error ? '–' : st.accounts, 'Accounts', st.error ? null : st.accounts_30d + ' new in 30 days'),
-      stat(st.error ? '–' : st.drafts, 'Drafts in progress', 'invitations not published yet'),
       stat(d ? d.reviews.length : '–', 'Real-wedding photos', d ? d.instagramPosts.length + ' Instagram posts' : null, '#bouquets/photos'));
 
     /* things worth doing, worked out from what is saved */
     const todo = [];
+    if (!st.error && st.asked > 0) todo.push(['urgent', st.asked + ' invitation' + (st.asked > 1 ? 's are' : ' is') + ' waiting for you to publish', 'The customer has asked on WhatsApp. Check it, agree any payment, and make it live.', '#invitations']);
+    if (!st.error && st.asked == null) todo.push(['urgent', 'Run the database update for publishing', 'Run supabase/setup.sql and then supabase/admin.sql again in Supabase (SQL Editor) so publish requests work.', '#invitations']);
     if (d) {
       if (!d.whatsapp) todo.push(['urgent', 'Add the WhatsApp number', 'Without it, every “Enquire on WhatsApp” button asks the customer who to message.', '#bouquets/settings']);
       const noVideo = d.instagramPosts.filter(x => x.video && !x.videoFile).length;
@@ -275,7 +277,7 @@
           : el('p', { class: 'adm-ok' }, '✓ All set. Nothing needs your attention right now.')),
       panel('Latest invitation pages', go('#invitations', 'See all →'),
         recent && recent.length ? el('ul', { class: 'adm-mini' }, recent.map(r => el('li', {},
-          el('div', {}, el('b', {}, pageTitle(r.data)), el('small', {}, (TPL[r.data && r.data.t] || (r.data && r.data.t) || 'Page') + ' · ' + day(r.created_at) + (r.owner_email ? ' · ' + r.owner_email : ''))),
+          el('div', {}, el('b', {}, pageTitle(r.data)), el('small', {}, (TPL[r.data && r.data.t] || (r.data && r.data.t) || 'Page') + ' · ' + day(r.created_at) + (r.status ? ' · ' + STATUS_WORD[r.status] : '') + (r.owner_email ? ' · ' + r.owner_email : ''))),
           el('a', Object.assign({ class: 'adm-link' }, ext(pageLink(r.id))), 'Open ↗'))))
           : el('p', { class: 'adm-help' }, recent ? 'No invitation pages yet.' : 'Could not load the pages.')));
 
@@ -290,8 +292,10 @@
         el('ul', { class: 'adm-status-list' },
           el('li', {}, el('span', {}, 'Enquiries on WhatsApp'), pill(d && d.whatsapp, d && d.whatsapp ? 'On' : 'Needs a number')),
           el('li', {}, el('span', {}, 'Wedding date checker'), pill(true, 'On')),
-          el('li', {}, el('span', {}, 'Online payments (Razorpay)'), pill(false, 'Not set up yet'))),
-        el('p', { class: 'adm-help small' }, 'Orders come in as WhatsApp messages for now. When online payments are added, new orders and takings will show here.')),
+          el('li', {}, el('span', {}, 'Invitations published by you'), pill(true, 'On')),
+          el('li', {}, el('span', {}, 'Recorded for invitations'), el('b', {}, st.error || st.paid_total == null ? '–' : rupees(st.paid_total))),
+          el('li', {}, el('span', {}, '… in the last 30 days'), el('b', {}, st.error || st.paid_30d == null ? '–' : rupees(st.paid_30d)))),
+        el('p', { class: 'adm-help small' }, 'Orders and payments come in on WhatsApp (Google Pay, PhonePe and so on). Record each payment when you make an invitation live, and the totals show here.')),
       panel('Booked dates', go('#bouquets/dates', 'Manage →'),
         ahead.length ? el('ul', { class: 'adm-mini dates' }, ahead.slice(0, 5).map(x => el('li', {}, el('b', {}, longDay(x)),
           el('small', {}, (() => { const n = Math.round((new Date(x + 'T00:00:00') - new Date(today + 'T00:00:00')) / 864e5); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; })()))))
@@ -868,36 +872,101 @@
   };
   const pageLink = id => new URL(SITE + '?p=' + encodeURIComponent(id), location.href).href;
 
+  /* Publishing waits for the admin (supabase/setup.sql + admin.sql): a new page is 'pending' until it is made live here.
+     The customer leaves a name and WhatsApp number when they ask; payment is agreed on WhatsApp and recorded here. */
+  const STATUS_WORD = { pending: 'not live yet', live: 'live', off: 'offline' };
+  const PAY_WAYS = ['Google Pay', 'PhonePe', 'Paytm', 'Other UPI', 'Cash', 'Bank transfer', 'Free (no charge)'];
+  // a WhatsApp link to the customer: Indian numbers typed without the country code get +91
+  const waTo = (phone, text) => {
+    let n = String(phone || '').replace(/\D/g, '');
+    if (n.length === 11 && n[0] === '0') n = n.slice(1);
+    if (n.length === 10) n = '91' + n;
+    return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
+  };
+
   async function invitations(main) {
     const PER = 30;
-    const q = el('input', { type: 'search', placeholder: 'Names, email or page id', 'aria-label': 'Search invitation pages', enterkeyhint: 'search' });
+    const VIEWS = [['', 'Waiting', 'pending', 'Pages that are not live yet. Ones whose maker has asked on WhatsApp come first.'],
+      ['live', 'Live', 'live', 'Pages guests can open.'], ['off', 'Offline', 'off', 'Pages you took offline. Guests see “not available right now”.'], ['all', 'All', '', 'Every page.']];
+    const view = VIEWS.find(v => v[0] === subTab()) || VIEWS[0];
+    const q = el('input', { type: 'search', placeholder: 'Names, phone, email or page id', 'aria-label': 'Search invitation pages', enterkeyhint: 'search' });
     const list = el('div', { class: 'adm-list' }), count = el('p', { class: 'adm-help', role: 'status' });
     const more = el('button', { class: 'adm-btn', type: 'button', hidden: true, onclick: () => load(false) }, 'Show more');
+    const nav = el('nav', { class: 'adm-sub', 'aria-label': 'Which invitation pages' }, VIEWS.map(([id, label]) =>
+      el('a', { href: '#invitations' + (id ? '/' + id : ''), 'aria-current': id === view[0] ? 'page' : null }, label)));
     let offset = 0, total = 0;
     main.append(
-      head('Invitations', 'Every published Tales & Tidings page. Deleting one removes it for everyone, with its photos and songs.', el('a', Object.assign({ class: 'adm-btn' }, ext(SITE)), 'Open the home page ↗')),
+      head('Invitations', 'New pages wait for you before guests can open them. Customers ask on WhatsApp; you agree any payment there, record it here and make the page live.', el('a', Object.assign({ class: 'adm-btn' }, ext(SITE + '#/invitations')), 'Open the invitations page ↗')),
+      nav, el('p', { class: 'adm-help adm-sub-help' }, view[3]),
       el('section', { class: 'adm-card' },
         el('form', { class: 'adm-inline adm-search', role: 'search', onsubmit: e => { e.preventDefault(); load(true); } }, q, el('button', { class: 'adm-btn solid', type: 'submit' }, 'Search')),
         count, list, el('div', { class: 'adm-card-foot' }, more)));
+    // the counts on the tabs
+    rpc('admin_stats').then(st => { if (st && st.waiting != null) { const a = nav.querySelectorAll('a'); a[0].append(el('span', {}, String(st.waiting))); a[1].append(el('span', {}, String(st.live))); } }).catch(() => {});
 
     const row = p => {
-      const d = p.data || {}, link = pageLink(p.id);
-      const r = el('div', { class: 'adm-row' },
+      const d = p.data || {}, link = pageLink(p.id), title = pageTitle(d);
+      const asked = p.status === 'pending' && p.requested_at;
+      const r = el('div', { class: 'adm-row adm-inv' + (asked ? ' is-asked' : '') });
+      const panelBox = el('div', { class: 'adm-inv-pay', hidden: true });
+      // record the payment and change the status
+      const openPay = (next) => {
+        const amount = el('input', { type: 'number', min: '0', step: '1', inputmode: 'decimal', id: 'pay-amt-' + p.id, value: p.paid_amount != null ? String(Number(p.paid_amount)) : '', placeholder: '0' });
+        const way = el('select', { id: 'pay-way-' + p.id }, el('option', { value: '' }, 'Choose…'), PAY_WAYS.map(w => el('option', { value: w, selected: p.paid_method === w ? true : null }, w)));
+        const note = el('input', { type: 'text', id: 'pay-note-' + p.id, maxlength: '500', value: p.admin_note || '', placeholder: 'For example: paid 28 Nov, asked for gold lettering' });
+        way.addEventListener('change', () => { if (way.value.startsWith('Free')) amount.value = '0'; });
+        const go = el('button', { class: 'adm-btn solid small', type: 'submit' }, next === 'live' && p.status !== 'live' ? 'Make it live' : 'Save');
+        panelBox.replaceChildren(el('form', { onsubmit: async e => {
+          e.preventDefault();
+          const amt = amount.value === '' ? null : Number(amount.value);
+          if (amt != null && (!isFinite(amt) || amt < 0)) { u.toast('Please type the amount in rupees (0 if free).'); return amount.focus(); }
+          go.disabled = true;
+          try {
+            if ((await rpc('admin_set_page', { p_id: p.id, p_status: next, p_amount: amt, p_method: way.value, p_note: note.value })) !== true) throw new Error('That page is no longer there.');
+            const was = p.status;
+            Object.assign(p, { status: next, paid_amount: amt, paid_method: way.value || null, admin_note: note.value.trim() || null, live_at: next === 'live' ? (p.live_at || new Date().toISOString()) : p.live_at });
+            const fresh = row(p); r.replaceWith(fresh);
+            u.toast(next === 'live' && was !== 'live' ? 'It is live. Guests can open the link now.' : 'Saved');
+          } catch (x) { u.toast(x.message); go.disabled = false; }
+        } },
+          el('div', { class: 'adm-inv-grid' },
+            field('Amount paid (₹)', amount, 'Leave empty if not agreed yet; 0 if free.'),
+            field('Paid by', way),
+            field('Note (only you see this)', note)),
+          el('div', { class: 'adm-row-act' }, go, el('button', { class: 'adm-link', type: 'button', onclick: () => { panelBox.hidden = true; } }, 'Cancel'))));
+        panelBox.hidden = false; amount.focus();
+      };
+      const setStatus = async (next, ask) => {
+        if (ask && !confirm(ask)) return;
+        try {
+          if ((await rpc('admin_set_page', { p_id: p.id, p_status: next, p_amount: p.paid_amount, p_method: p.paid_method, p_note: p.admin_note })) !== true) throw new Error('That page is no longer there.');
+          p.status = next; r.replaceWith(row(p)); u.toast(next === 'off' ? 'Taken offline' : next === 'live' ? 'Live again' : 'Saved');
+        } catch (x) { u.toast(x.message); }
+      };
+      const paid = p.paid_amount != null || p.paid_method ? [p.paid_amount != null ? rupees(p.paid_amount) : '', p.paid_method || ''].filter(Boolean).join(' · ') : '';
+      r.append(
         el('div', { class: 'adm-row-info grow' },
-          el('b', {}, pageTitle(d)),
-          el('small', {}, (TPL[d.t] || d.t || 'Page') + ' · ' + p.id),
-          el('small', {}, (p.owner_email ? p.owner_email : 'Made without an account') + ' · published ' + day(p.created_at) + (p.updated_at !== p.created_at ? ' · changed ' + day(p.updated_at) : ''))),
+          el('b', {}, title, ' ', el('span', { class: 'adm-pill ' + (p.status === 'live' ? 'ok' : p.status === 'off' ? 'gone' : 'wait') }, asked ? 'asked to publish' : STATUS_WORD[p.status] || p.status || '')),
+          el('small', {}, (TPL[d.t] || d.t || 'Page') + ' · ' + p.id + ' · made ' + day(p.created_at) + (p.updated_at !== p.created_at ? ' · changed ' + day(p.updated_at) : '')),
+          p.contact_name || p.contact_phone ? el('small', { class: 'adm-inv-who' }, el('b', {}, p.contact_name || ''), p.contact_phone ? [' · ', el('a', { href: waTo(p.contact_phone, 'Hello ' + (p.contact_name || '') + '! This is Tales & Tidings about your invitation “' + title + '”.'), target: '_blank', rel: 'noopener' }, p.contact_phone + ' (WhatsApp)'), ' · ', el('a', { href: 'tel:' + p.contact_phone.replace(/[^0-9+]/g, '') }, 'Call')] : null, p.requested_at ? ' · asked ' + when(p.requested_at) : '') : null,
+          el('small', {}, p.owner_email ? p.owner_email : 'Made without an account', p.live_at ? ' · live since ' + day(p.live_at) : ''),
+          paid || p.admin_note ? el('small', { class: 'adm-inv-paid' }, paid ? 'Paid: ' + paid : '', paid && p.admin_note ? ' · ' : '', p.admin_note || '') : null),
         el('div', { class: 'adm-row-act' },
-          el('a', Object.assign({ class: 'adm-btn small' }, ext(link)), 'View'),
+          el('a', Object.assign({ class: 'adm-btn small' }, ext(link)), p.status === 'live' ? 'View' : 'Preview'),
+          p.status !== 'live' ? el('button', { class: 'adm-btn solid small', type: 'button', onclick: () => openPay('live') }, p.status === 'off' ? 'Make live again' : 'Make it live…') : null,
+          p.status === 'live' ? el('button', { class: 'adm-btn small', type: 'button', onclick: () => openPay('live') }, 'Payment') : null,
+          p.status === 'live' && p.contact_phone ? el('a', { class: 'adm-btn small', href: waTo(p.contact_phone, 'Hello ' + (p.contact_name || '') + '! Your invitation is live 🎉 Send this link to your guests: ' + link), target: '_blank', rel: 'noopener' }, 'Send them the link') : null,
           el('button', { class: 'adm-btn small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); u.toast('Link copied'); } catch (_) { u.toast(link); } } }, 'Copy link'),
+          p.status === 'live' ? el('button', { class: 'adm-link', type: 'button', onclick: () => setStatus('off', 'Take “' + title + '” offline? Guests will see “not available right now” until you make it live again.') }, 'Take offline') : null,
           el('button', { class: 'adm-link danger', type: 'button', onclick: async () => {
-            if (!confirm('Delete "' + pageTitle(d) + '" (' + p.id + ') and its photos and songs? The link stops working for everyone. This cannot be undone.')) return;
+            if (!confirm('Delete "' + title + '" (' + p.id + ') and its photos and songs? The link stops working for everyone. This cannot be undone.')) return;
             try {
               if ((await rpc('admin_delete_page', { p_id: p.id })) !== true) throw new Error('That page was already gone.');
               await B.removeMedia(d, p.id + '/');
               r.remove(); total--; offset--; count.textContent = total + ' page' + (total === 1 ? '' : 's'); u.toast('Page deleted');
             } catch (e) { u.toast(e.message); }
-          } }, 'Delete')));
+          } }, 'Delete')),
+        panelBox);
       return r;
     };
 
@@ -905,13 +974,18 @@
       if (reset) { offset = 0; list.textContent = ''; }
       more.hidden = true; count.textContent = 'Loading…';
       try {
-        const rows = (await rpc('admin_pages', { p_search: q.value.trim(), p_limit: PER, p_offset: offset })) || [];
+        const rows = (await rpc('admin_pages', { p_search: q.value.trim(), p_limit: PER, p_offset: offset, p_status: view[2] })) || [];
         total = rows.length ? Number(rows[0].total) : (reset ? 0 : total);
         offset += rows.length;
         rows.forEach(p => list.append(row(p)));
-        count.textContent = total ? total + ' page' + (total === 1 ? '' : 's') + (q.value.trim() ? ' found' : '') : (q.value.trim() ? 'No pages match “' + q.value.trim() + '”.' : 'No published pages yet.');
+        count.textContent = total ? total + ' page' + (total === 1 ? '' : 's') + (q.value.trim() ? ' found' : '') : (q.value.trim() ? 'No pages match “' + q.value.trim() + '”.' : view[0] === '' ? 'Nothing waiting. New pages show here until you make them live.' : 'No pages here yet.');
         more.hidden = offset >= total;
-      } catch (e) { count.textContent = ''; list.append(errBox(e, () => load(true))); }
+      } catch (e) {
+        count.textContent = '';
+        // the database has not had the publishing update yet
+        if (/p_status|admin_pages|function/i.test(e.message || '')) list.append(el('div', { class: 'adm-card adm-danger' }, el('b', {}, 'One step left: update the database'), el('p', { class: 'adm-help' }, 'In Supabase, open SQL Editor and run supabase/setup.sql, then supabase/admin.sql (copy everything, paste, Run). Then refresh this page.')));
+        else list.append(errBox(e, () => load(true)));
+      }
     }
     load(true);
   }

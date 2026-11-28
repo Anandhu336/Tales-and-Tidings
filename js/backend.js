@@ -152,6 +152,22 @@
     const r = await rpc('get_page', { p_id: id });
     return (await r.json()) || null;
   };
+  /* Publishing waits for the site owner (supabase/setup.sql): until the admin makes a page live, get_page gives guests only
+     { _status: 'pending' | 'off' }. The maker (edit key, or the owning account) can still open it: { page, status } or null. */
+  B.getMyPage = async (id, editKey) => {
+    if (!/^[A-Za-z0-9]{6,20}$/.test(id || '')) return null;
+    return (await (await rpc('get_my_page', { p_id: id, p_key: editKey || '' })).json()) || null;
+  };
+  // the admin's copy of any page (fails for everyone else): { page, status } or null
+  B.adminGetPage = async id => {
+    if (!B.signedIn()) return null;
+    try { return (await (await rpc('admin_get_page', { p_id: id })).json()) || null; } catch (_) { return null; }
+  };
+  // the maker asks the owner to publish: their name and WhatsApp number go on the page, for the admin page
+  B.requestPublish = async (id, editKey, name, phone) => {
+    const r = await rpc('request_publish', { p_id: id, p_key: editKey || '', p_name: name, p_phone: phone });
+    if ((await r.json()) !== true) throw new Error('We could not find this page to send your request. Please try again.');
+  };
 
   /* Upload every picture/song the visitor added (blob: urls) into `folder`.
      `onStep(done, total)` reports progress. Returns a Map of blob url -> public url. */

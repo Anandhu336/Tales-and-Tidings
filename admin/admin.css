@@ -270,3 +270,16 @@ a.adm-stat:hover { border-color: var(--a-gold); transform: translateY(-1px); }
 .adm-sub span { font-size: .7rem; font-weight: 600; min-width: 1.4rem; padding: .05rem .4rem; border-radius: 99px; background: rgba(156, 91, 78, .12); color: var(--a-accent); text-align: center; }
 .adm-sub-help { margin-top: -6px; }
 @media (min-width: 760px) { .adm-sub { top: 70px; } }
+
+/* Invitations: publish requests and payments (admin.js invitations()) */
+.adm-pill.wait { background: #FBEFD5; color: #8A5A12; }
+.adm-pill.gone { background: #ECEAE8; color: #5F5A57; }
+.adm-inv.is-asked { border-left: 4px solid #C9952F; padding-left: 12px; }
+.adm-inv { flex-wrap: wrap; }
+.adm-inv-who a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.adm-inv-paid { color: #43603A; }
+.adm-inv-pay { flex: 1 0 100%; margin-top: 10px; padding: 14px; border-radius: 14px; background: var(--a-cream); }
+.adm-inv-pay form { display: grid; gap: 12px; }
+.adm-inv-grid { display: grid; gap: 12px; }
+@media (min-width: 760px) { .adm-inv-grid { grid-template-columns: 160px 200px 1fr; } }
+.adm-inv-pay select { font: inherit; }

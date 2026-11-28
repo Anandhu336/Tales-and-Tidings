@@ -72,24 +72,58 @@ begin
     'pages_30d',   (select count(*) from public.pages where created_at > now() - interval '30 days'),
     'drafts',      (select count(*) from public.drafts),
     'accounts',    (select count(*) from auth.users),
-    'accounts_30d',(select count(*) from auth.users where created_at > now() - interval '30 days'));
+    'accounts_30d',(select count(*) from auth.users where created_at > now() - interval '30 days'),
+    'waiting',     (select count(*) from public.pages where status = 'pending'),
+    'asked',       (select count(*) from public.pages where status = 'pending' and requested_at is not null),
+    'live',        (select count(*) from public.pages where status = 'live'),
+    'paid_total',  (select coalesce(sum(paid_amount), 0) from public.pages),
+    'paid_30d',    (select coalesce(sum(paid_amount), 0) from public.pages where live_at > now() - interval '30 days'));
 end $$;
 
--- Every published page, newest first. p_search matches the page id, the owner's email or any text in the page.
-create or replace function public.admin_pages(p_search text default '', p_limit int default 30, p_offset int default 0)
-returns table (id text, data jsonb, owner_email text, created_at timestamptz, updated_at timestamptz, total bigint)
+-- Every page, newest first. p_search matches the page id, the owner's email, the contact's name or number, or any text in the page.
+-- p_status: '' (all), 'asked' (waiting, and the maker has asked to publish), 'pending', 'live' or 'off'.
+drop function if exists public.admin_pages(text, int, int); -- (it gained the publishing columns)
+create or replace function public.admin_pages(p_search text default '', p_limit int default 30, p_offset int default 0, p_status text default '')
+returns table (id text, data jsonb, owner_email text, created_at timestamptz, updated_at timestamptz, total bigint,
+               status text, contact_name text, contact_phone text, requested_at timestamptz, live_at timestamptz,
+               paid_amount numeric, paid_method text, admin_note text)
 language plpgsql security definer stable set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'Only admins can do this.'; end if;
   return query
-    select p.id, p.data, u.email::text, p.created_at, p.updated_at, count(*) over ()
+    select p.id, p.data, u.email::text, p.created_at, p.updated_at, count(*) over (),
+           p.status, p.contact_name, p.contact_phone, p.requested_at, p.live_at, p.paid_amount, p.paid_method, p.admin_note
       from public.pages p left join auth.users u on u.id = p.owner
-     where coalesce(p_search, '') = ''
+     where (coalesce(p_status, '') = '' or (p_status = 'asked' and p.status = 'pending' and p.requested_at is not null) or p.status = p_status)
+       and (coalesce(p_search, '') = ''
         or p.id ilike '%' || p_search || '%'
         or u.email ilike '%' || p_search || '%'
-        or p.data::text ilike '%' || p_search || '%'
-     order by p.updated_at desc
+        or p.contact_name ilike '%' || p_search || '%'
+        or p.contact_phone ilike '%' || p_search || '%'
+        or p.data::text ilike '%' || p_search || '%')
+     order by case when p.status = 'pending' and p.requested_at is not null then 0 else 1 end, coalesce(p.requested_at, p.updated_at) desc
      limit least(greatest(coalesce(p_limit, 30), 1), 100) offset greatest(coalesce(p_offset, 0), 0);
+end $$;
+
+-- Make a page live, put it back to waiting, or take it offline; and record the payment (any amount, 0 for free) and a note.
+create or replace function public.admin_set_page(p_id text, p_status text, p_amount numeric default null, p_method text default null, p_note text default null)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Only admins can do this.'; end if;
+  if p_status not in ('pending', 'live', 'off') then raise exception 'bad status'; end if;
+  update public.pages set status = p_status,
+         live_at = case when p_status = 'live' then coalesce(live_at, now()) else live_at end,
+         paid_amount = p_amount, paid_method = nullif(trim(coalesce(p_method, '')), ''), admin_note = nullif(trim(coalesce(p_note, '')), '')
+   where id = p_id;
+  return found;
+end $$;
+
+-- Any page, whatever its status, for the admin's preview: { page, status }
+create or replace function public.admin_get_page(p_id text)
+returns jsonb language plpgsql security definer stable set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Only admins can do this.'; end if;
+  return (select jsonb_build_object('page', data, 'status', status) from public.pages where id = p_id);
 end $$;
 
 create or replace function public.admin_delete_page(p_id text)
@@ -103,9 +137,11 @@ end $$;
 revoke all on function public.get_content(text) from public;
 grant execute on function public.get_content(text) to anon, authenticated;
 revoke all on function public.admin_save_content(text, jsonb), public.admin_reset_content(text), public.admin_content_info(text),
-  public.admin_stats(), public.admin_pages(text, int, int), public.admin_delete_page(text) from public, anon;
+  public.admin_stats(), public.admin_pages(text, int, int, text), public.admin_delete_page(text),
+  public.admin_set_page(text, text, numeric, text, text), public.admin_get_page(text) from public, anon;
 grant execute on function public.admin_save_content(text, jsonb), public.admin_reset_content(text), public.admin_content_info(text),
-  public.admin_stats(), public.admin_pages(text, int, int), public.admin_delete_page(text) to authenticated;
+  public.admin_stats(), public.admin_pages(text, int, int, text), public.admin_delete_page(text),
+  public.admin_set_page(text, text, numeric, text, text), public.admin_get_page(text) to authenticated;
 
 -- 4. Photos: admins can list and remove any file (to clean up a deleted page's photos and songs) ----
 -- Uploading bouquet photos uses the normal upload rule from setup.sql (they go in media/blooms/).

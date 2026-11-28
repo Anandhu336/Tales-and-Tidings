@@ -35,8 +35,26 @@
       stage().textContent = '';
       return stage().append(el('div', { class: 'center' }, e.message === 'setup' ? 'This site is not connected to its database yet.' : 'We could not open this page. Please check your connection and try again.'));
     }
+    // not live yet (or taken offline): the maker and the admin still see it, with a note; guests see why it does not open
+    let note = '';
+    if (page && page._status) {
+      const status = page._status, rec = B.myPages().find(p => p.id === id);
+      let mine = null;
+      try { mine = await B.getMyPage(id, rec ? rec.key : ''); } catch (_) {}
+      if (!mine) mine = await B.adminGetPage(id);
+      if (mine && mine.page) { page = mine.page; note = status; }
+      else {
+        stage().textContent = '';
+        return stage().append(el('div', { class: 'center' }, status === 'off'
+          ? 'This page is not available right now.'
+          : 'This invitation is not published yet. Please check back soon, or ask the person who sent you the link.'));
+      }
+    }
     if (!page || !page.t) { stage().textContent = ''; return stage().append(el('div', { class: 'center' }, 'This page could not be found. The link may be wrong or the page may have been removed.')); }
-    try { await mountPage(page, { preview: false }); } catch (e) { stage().textContent = ''; stage().append(el('div', { class: 'center' }, 'Sorry, this page could not be shown.')); }
+    try { await mountPage(page, { preview: false }); } catch (e) { stage().textContent = ''; return stage().append(el('div', { class: 'center' }, 'Sorry, this page could not be shown.')); }
+    if (note) document.body.append(el('div', { class: 'pv-note', role: 'status' },
+      el('span', {}, note === 'off' ? 'Offline: guests cannot open this link right now.' : 'Preview: not published yet. Guests cannot open this link until it is published.'),
+      el('button', { type: 'button', 'aria-label': 'Hide this note', onclick: e => e.currentTarget.parentNode.remove() }, '×')));
   }
 
   /* ---------------- live preview (inside the builder) ---------------- */
@@ -386,11 +404,11 @@
   };
   const FAQ = [
     ['Can I customise my digital invitation?', 'Yes. Change the names, dates, events, photos, colours, lettering and music. The preview updates as you type, so you see exactly what your guests will see.'],
-    ['How do I share my invitation with guests?', 'When you publish, you get one short link. Send it on WhatsApp, by text or email, or post it on social media. It opens on any phone or computer.'],
+    ['How do I share my invitation with guests?', 'When your invitation is ready, press Publish and send us a message on WhatsApp. We check it with you, help with any changes, and make it live. Then you have one short link to send on WhatsApp, by text or email, or post on social media. It opens on any phone or computer.'],
     ['Do my guests need to sign up or install anything?', 'No. Guests just tap the link. There is nothing to download and no account to create.'],
     ['Can guests reply or send wishes?', 'Yes. Wedding designs include an RSVP form and a "Send Greetings" button. Replies arrive on your WhatsApp.'],
     ['Can I add music, a video or a live stream?', 'Yes. Pick one of our songs, upload your own or paste a YouTube link. Wedding designs also take a YouTube video and a live-stream link.'],
-    ['Can I edit it after publishing?', 'Yes. Create a free account and every page you publish is saved to your dashboard. Sign in from any phone or computer, open a page, change anything and save. The link stays the same.'],
+    ['Can I edit it after publishing?', 'Yes. Create a free account and every page you make is saved to your dashboard. Sign in from any phone or computer, open a page, change anything and save. Once it is live, your changes show straight away and the link stays the same.'],
     ['Do you make wedding bouquets too?', 'Yes. Blooms by Bincy, our bouquet studio in Adimali, Idukki, handmakes bridal, cascade and round bouquets, bridesmaid bouquets, flower girl baskets and baptism sets. Each one is made to order in your colours.'],
     ['Can I get my invitation and bouquets together?', 'Yes. Ask about a wedding package: we set up your digital invitation and match the bride’s and bridesmaids’ bouquets to its colours. Message us on WhatsApp with your wedding date.']
   ];
@@ -444,9 +462,7 @@
 
   /* pieces shared by the home page and the invitations page */
   const lpGo = sel => e => { if (e) e.preventDefault(); const t = document.querySelector(sel); if (t) t.scrollIntoView({ behavior: u.RM ? 'auto' : 'smooth' }); };
-  const lpChecks = list => el('ul', { class: 'lp-checks' }, list.map(t => el('li', { html: LP_ICON.check }, t)));
   const lpH2 = (a, b, c) => el('h2', { class: 'lp-h2', html: `${a}<br>${b ? `<b>${b}</b>` : ''}${c || ''}` });
-  const lpDevice = (cls, id) => el('div', { class: 'lp-dev ' + cls }, el('div', { class: 'scr', html: (KS.templates[id] || {}).thumb || '' }));
   const lpFaq = list => el('div', { class: 'lp-faq' }, list.map(([q, a], i) => el('details', {}, el('summary', { html: `<b>Q${i + 1}:</b> ${u.esc(q)}` }), el('p', {}, a))));
   const lpFont = () => u.font('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=Inter:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap');
   const FEATURED = ['wedding-christian', 'celestial', 'wedding']; // the three wedding designs shown on the home page
@@ -529,44 +545,179 @@
     teardown = () => { tbbStop(); endHome(); };
   }
 
+  /* ---------------- the invitations page's own sections (from the "Invitations page redesign v2" mockup) ----------------
+     .tbi hero (a phone whose couple changes every 5 s, with a live countdown; polaroids, chips, sparkles, filter chips),
+     .tbx-marq word band, .tbx-steps (a line that fills as you scroll), .tbx-stack (cards that stick and stack),
+     .tbx-bento (live feature tiles) and .tbx-reel (two rows of photos sliding opposite ways).
+     Photos: assets/tb/tbi-*, tbx-*, tb-* (.webp + .jpg). Styles: the .tbi / .tbx rules in css/app.css.
+     Motion: initInvitationsPage(), which returns a function that stops it all (called when leaving the page). */
+  const tbxPic = (name, alt, cls, eager) => `<picture><source srcset="assets/tb/${name}.webp" type="image/webp"><img${cls ? ` class="${cls}"` : ''} src="assets/tb/${name}.jpg" alt="${alt || ''}"${eager ? '' : ' loading="lazy"'} decoding="async"></picture>`;
+  const TBI_INVITES = [ // sample couples on the hero phone (demo content)
+    { names: 'Daniel &amp; Grace', when: '6 June 2027 · St. Mary’s Church', date: '2027-06-06T11:00:00' },
+    { names: 'Rahul &amp; Anna', when: '18 April 2027 · Adimali', date: '2027-04-18T11:30:00' },
+    { names: 'Akhil &amp; Veena', when: '23 January 2027 · Kochi', date: '2027-01-23T10:30:00' }];
+  // the filter chips: which wedding designs each chip shows (data-category on the cards)
+  const TBI_CATS = { wedding: 'christian modern', 'wedding-hindu': 'hindu traditional', 'wedding-muslim': 'muslim traditional', 'wedding-christian': 'christian', 'wedding-modern': 'modern', celestial: 'hindu traditional' };
+  const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+  const invHero = () => el('section', { class: 'tbi', id: 'tbi', 'aria-labelledby': 'tbi-title', html: `
+    <div class="tbi-sparkles" aria-hidden="true">${'<i>✦</i>'.repeat(6)}</div>
+    <div class="tbi-wrap">
+      <div class="tbi-copy">
+        <p class="tbi-eyebrow"><span class="tbi-dot"></span>Tales &amp; Tidings · Digital invitations</p>
+        <h1 class="tbi-title" id="tbi-title">Digital wedding <em>invitations</em> your family will love opening</h1>
+        <p class="tbi-lead">Pick a design, add your names, dates, venues, photos and a song, then share one link on WhatsApp. Free to create and preview.</p>
+        <div class="tbi-cta"><a class="tbi-btn" href="#/invitations" data-go="#tbi-designs">Create an invitation</a><a class="tbi-link" href="#/invitations" data-go="#tbi-designs">Browse designs ↓</a></div>
+        <ul class="tbi-perks"><li>${TICK}Free to create &amp; preview</li><li>${TICK}Opens on every phone</li><li>${TICK}RSVPs straight to you</li></ul>
+      </div>
+      <div class="tbi-scene" aria-hidden="true">
+        <div class="tbi-halo"></div>
+        <div class="tbi-polaroid p1">${tbxPic('tbx-couple-field', '', '', true)}<span>Our story</span></div>
+        <div class="tbi-polaroid p2">${tbxPic('tb-bouquet-white-roses', '', '', true)}<span>The big day</span></div>
+        <div class="tbi-phone"><div class="tbi-notch"></div><div class="tbi-screen">
+          <div class="tbi-photo">${tbxPic('tbi-couple-garden', '', 'on', true)}${tbxPic('tbi-couple-church')}${tbxPic('tbi-couple-lotus')}</div>
+          <div class="tbi-card">
+            <span class="tbi-small">Together with their families</span>
+            <span class="tbi-names" data-names>${TBI_INVITES[0].names}</span>
+            <span class="tbi-small" data-when>${TBI_INVITES[0].when}</span>
+            <div class="tbi-count"><div><b data-d>000</b><small>days</small></div><div><b data-h>00</b><small>hrs</small></div><div><b data-m>00</b><small>min</small></div><div><b data-s>00</b><small>sec</small></div></div>
+            <div class="tbi-sched"><span><b>Ceremony</b>11:00 am</span><span><b>Reception</b>1:00 pm</span></div>
+            <span class="tbi-rsvp">RSVP</span>
+          </div></div></div>
+        <div class="tbi-chip c1"><span class="tbi-ic">✓</span><span><b>RSVP received</b><small>Anu &amp; family · 4 guests</small></span></div>
+        <div class="tbi-chip c2"><span class="tbi-ic">⌖</span><span><b>Venue map</b><small>Tap for directions</small></span></div>
+        <div class="tbi-chip c3"><span class="tbi-ic">♪</span><span><b>Your song</b><small>Plays when they open it</small></span></div>
+      </div>
+    </div>
+    <div class="tbi-filters" id="tbi-designs" role="group" aria-label="Filter designs">
+      ${[['all', 'All designs'], ['christian', 'Christian'], ['hindu', 'Hindu'], ['muslim', 'Muslim'], ['modern', 'Modern'], ['traditional', 'Traditional']]
+        .map(([f, t], i) => `<button type="button" data-f="${f}"${i ? '' : ' class="on"'} aria-pressed="${!i}">${t}</button>`).join('')}
+    </div>` });
+  const TBX_WORDS = ['Christian weddings', 'Hindu weddings', 'Nikah', 'Engagements', 'Baptisms', 'Birthdays', 'Love letters'];
+  const invMarquee = () => el('div', { class: 'tbx-marq', 'aria-hidden': 'true', html: `<div class="tbx-marq-track">${[0, 1].map(() => TBX_WORDS.map(w => `<span>${w}</span><i>✦</i>`).join('')).join('')}</div>` });
+  const invSteps = () => el('section', { class: 'tbx-steps', id: 'tbx-steps', 'aria-labelledby': 'tbx-steps-t', html: `<div class="tbx-in">
+    <p class="tbx-eye tbx-r">How it works</p>
+    <h2 class="tbx-h tbx-r" id="tbx-steps-t">Ready to send in <em>four steps</em></h2>
+    <div class="tbx-line" aria-hidden="true"><span></span></div>
+    <ol class="tbx-steplist">
+      <li class="tbx-r"><span class="tbx-num">1</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg><h3>Choose a template</h3><p>Pick a wedding, birthday or letter design you love.</p></li>
+      <li class="tbx-r"><span class="tbx-num">2</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg><h3>Personalise</h3><p>Add your names, words, colours and a song.</p></li>
+      <li class="tbx-r"><span class="tbx-num">3</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/></svg><h3>Add event details</h3><p>Enter venues, dates, timings, photos and notes.</p></li>
+      <li class="tbx-r"><span class="tbx-num">4</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><h3>Publish and share</h3><p>Message us to publish it, then send one link on WhatsApp, email or social media.</p></li>
+    </ol></div>` });
+  const TBX_CARDS = [
+    ['tbx-envelopes', 'Invitations and envelopes on a table', '01 · The reveal', 'It opens like a real envelope', 'One tap and the envelope opens onto your names, your verse and your date, with your song starting softly in the background.'],
+    ['tbx-couple-sitting', 'Couple sitting together in a garden', '02 · Your story', 'Bride and groom profiles &amp; photos', 'Introduce yourselves, share how you met and fill a photo gallery your family can scroll through again and again.'],
+    ['tb-party-bride-family', 'Bride with her family', '03 · The day', 'Every event, every venue', 'Betrothal, wedding, reception: each with its time, a map for directions and a countdown so nobody misses a moment.'],
+    ['tbx-phone-invite', 'Wedding invitation open on a phone', '04 · The reply', 'RSVPs and wishes on WhatsApp', 'Guests reply and send their blessings in seconds, and you can see who’s coming without chasing a single person.']];
+  const invStack = () => el('section', { class: 'tbx-stack', 'aria-labelledby': 'tbx-stack-t', html: `<div class="tbx-in">
+    <p class="tbx-eye tbx-r">What your guests see</p>
+    <h2 class="tbx-h tbx-r" id="tbx-stack-t">See how your invitation <em>opens</em></h2>
+    <div class="tbx-cards">${TBX_CARDS.map(([img, alt, tag, h, p], i) => `
+      <article class="tbx-sc" style="--i:${i}"><div class="tbx-sc-img">${tbxPic(img, alt)}</div>
+        <div class="tbx-sc-txt"><span class="tbx-tag">${tag}</span><h3>${h}</h3><p>${p}</p></div></article>`).join('')}
+    </div></div>` });
+  const invBento = () => el('section', { class: 'tbx-bento', 'aria-labelledby': 'tbx-bento-t', html: `<div class="tbx-in">
+    <p class="tbx-eye tbx-r">Inside every invitation</p>
+    <h2 class="tbx-h tbx-r" id="tbx-bento-t">More than a card: a little <em>celebration</em></h2>
+    <div class="tbx-grid">
+      <div class="tbx-t photo big tbx-r">${tbxPic('tbx-phone-live')}<div><b>YouTube video or live stream</b><span>Family abroad can watch the ceremony live.</span></div><span class="tbx-live">● LIVE</span></div>
+      <div class="tbx-t tbx-r"><div class="tbx-eq" aria-hidden="true">${'<i></i>'.repeat(5)}</div><b>Background music</b><span>Your song plays as they open it.</span></div>
+      <div class="tbx-t dark tbx-r"><div class="tbx-mini" aria-hidden="true"><b data-bd>000</b><small>days to go</small></div><b>Event countdown</b><span>Ticking on every guest’s phone.</span></div>
+      <div class="tbx-t photo tbx-r">${tbxPic('tbx-phone-photo')}<div><b>Photo gallery</b><span>Your favourite pictures, beautifully laid out.</span></div></div>
+      <div class="tbx-t tbx-r"><div class="tbx-sw" aria-hidden="true">${'<i></i>'.repeat(4)}</div><b>Fully customisable</b><span>Photos, music, colours and themes.</span></div>
+      <div class="tbx-t blush tbx-r"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 4 13c0-6 7-9 16-9 0 9-3 16-9 16Z"/><path d="M4 20c4-4 7-6 11-8"/></svg><b>Eco-friendly &amp; paperless</b><span>No printing or postage costs.</span></div>
+      <div class="tbx-t tbx-r"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.5-7-11a7 7 0 0 1 14 0c0 6.5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg><b>Venue location maps</b><span>Directions in one tap.</span></div>
+      <div class="tbx-t tbx-r"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7h16v-7M12 3v12M7 8l5-5 5 5"/></svg><b>Easy social sharing</b><span>WhatsApp, Instagram, email.</span></div>
+      <div class="tbx-t dark tbx-r"><div class="tbx-bubbles" aria-hidden="true"><i>Congratulations! 🎉</i><i>We’ll be there ✓</i></div><b>RSVP &amp; wishes</b><span>Replies land straight in your WhatsApp.</span></div>
+    </div></div>` });
+  const TBX_REEL = [
+    [['tb-party-kerala-couple', 'Kerala Christian'], ['tbx-hindu-couple', 'Hindu wedding'], ['tbx-church-bw', 'Church wedding'], ['tbx-proposal', 'Date ask'], ['tbx-garland-couple', 'Engagement'], ['tbi-couple-lotus', 'Save the date']],
+    [['tbi-couple-garden', 'Love story'], ['tb-bouquet-cascade', 'Blooms by Bincy'], ['tbi-couple-church', 'Vow renewal'], ['tb-party-bride-family', 'Family blessings'], ['tbx-couple-field', 'Anniversary'], ['tb-bouquet-round', 'Baptism']]];
+  const invReel = () => el('section', { class: 'tbx-reel', 'aria-labelledby': 'tbx-reel-t', html: `
+    <div class="tbx-in tbx-reel-head"><h2 class="tbx-h tbx-r" id="tbx-reel-t">Made for every kind of <em>celebration</em></h2>
+      <a class="tbi-btn tbx-r" href="#/invitations" data-go="#tbi-designs">Start your invitation</a></div>
+    ${TBX_REEL.map((row, r) => `<div class="tbx-row${r ? ' rev' : ''}" aria-hidden="true"><div class="tbx-row-track">${
+      [0, 1].map(() => row.map(([img, cap]) => `<figure>${tbxPic(img)}<figcaption>${cap}</figcaption></figure>`).join('')).join('')}</div></div>`).join('')}` });
+
+  function initInvitationsPage() {
+    const root = $('.lp-inv'); if (!root) return () => {};
+    const timers = [], reduce = u.RM;
+    let io = null, onScroll = null, raf = 0, nameT = 0;
+    // buttons that scroll to the designs (this is a hash-routed app, so a plain #id link would change the page)
+    root.querySelectorAll('[data-go]').forEach(a => a.addEventListener('click', lpGo(a.dataset.go)));
+    /* hero phone: three couples and a live countdown */
+    const hero = $('#tbi', root);
+    if (hero) {
+      const imgs = [...hero.querySelectorAll('.tbi-photo img')], nameEl = hero.querySelector('[data-names]'), whenEl = hero.querySelector('[data-when]');
+      const D = hero.querySelector('[data-d]'), H = hero.querySelector('[data-h]'), M = hero.querySelector('[data-m]'), Sx = hero.querySelector('[data-s]'), bd = root.querySelector('[data-bd]');
+      let i = 0, target = new Date(TBI_INVITES[0].date);
+      const pad = (n, l = 2) => String(n).padStart(l, '0');
+      const tick = () => { const s = Math.max(0, Math.floor((target - new Date()) / 1000));
+        D.textContent = pad(Math.floor(s / 86400), 3); H.textContent = pad(Math.floor(s % 86400 / 3600)); M.textContent = pad(Math.floor(s % 3600 / 60)); Sx.textContent = pad(s % 60);
+        if (bd) bd.textContent = Math.floor(Math.max(0, new Date(TBI_INVITES[0].date) - new Date()) / 864e5); };
+      tick(); timers.push(setInterval(tick, 1000));
+      if (!reduce) timers.push(setInterval(() => { if (document.hidden) return;
+        imgs[i].classList.remove('on'); i = (i + 1) % imgs.length; void imgs[i].offsetWidth; imgs[i].classList.add('on');
+        nameEl.style.opacity = 0;
+        clearTimeout(nameT); nameT = setTimeout(() => { const v = TBI_INVITES[i]; nameEl.innerHTML = v.names; whenEl.textContent = v.when; target = new Date(v.date); tick(); nameEl.style.opacity = 1; }, 450);
+      }, 5000));
+      /* filter chips: the wedding design cards carry data-category */
+      const btns = [...hero.querySelectorAll('.tbi-filters button')];
+      btns.forEach(b => b.addEventListener('click', () => {
+        btns.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+        const f = b.dataset.f;
+        root.querySelectorAll('.lp-coll .grp .cards > .tcard').forEach(c => {
+          const show = f === 'all' || (c.dataset.category || '').split(' ').includes(f);
+          c.classList.toggle('tbi-hide', !show);
+          if (show && !reduce) { c.classList.remove('tbi-fade'); void c.offsetWidth; c.classList.add('tbi-fade'); }
+        });
+      }));
+    }
+    /* things fade up as they scroll in */
+    const rv = root.querySelectorAll('.tbx-r,.tbx-sc');
+    if (reduce || !('IntersectionObserver' in window)) rv.forEach(n => n.classList.add('in'));
+    else { io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12, rootMargin: '0px 0px -40px 0px' }); rv.forEach(n => io.observe(n)); }
+    /* the steps line fills as you scroll; each stacked card shrinks and darkens as the next one covers it */
+    if (!reduce) {
+      const steps = $('#tbx-steps', root), line = steps && steps.querySelector('.tbx-line span'), cards = [...root.querySelectorAll('.tbx-sc')];
+      const draw = () => { raf = 0;
+        if (line) { const r = steps.getBoundingClientRect(), p = Math.min(1, Math.max(0, (innerHeight * .85 - r.top) / (r.height * .9))); line.style.setProperty('--p', p.toFixed(3)); }
+        cards.forEach((c, k) => { const nxt = cards[k + 1]; if (!nxt) return;
+          const t = Math.min(1, Math.max(0, 1 - (nxt.getBoundingClientRect().top - c.getBoundingClientRect().top) / c.offsetHeight));
+          c.style.transform = `scale(${(1 - t * .06).toFixed(4)})`; c.style.filter = `brightness(${(1 - t * .18).toFixed(3)})`; });
+      };
+      onScroll = () => { if (!raf) raf = requestAnimationFrame(draw); };
+      addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll, { passive: true });
+      draw();
+    }
+    return () => { timers.forEach(clearInterval); clearTimeout(nameT); if (io) io.disconnect(); if (onScroll) { removeEventListener('scroll', onScroll); removeEventListener('resize', onScroll); } cancelAnimationFrame(raf); };
+  }
+
   /* ---------------- invitations: every design and all the detail (#/invitations) ---------------- */
   function invitationsPage() {
     if (teardown) { teardown(); teardown = null; }
     unmount(); document.title = 'Digital Wedding Invitations | Tales & Blooms'; document.body.className = 'is-app is-lp'; window.scrollTo(0, 0);
     lpFont();
-    teardown = () => { lpTimers.forEach(clearInterval); lpTimers = []; if (lpObs) { lpObs.disconnect(); lpObs = null; } };
     const groups = designGroups();
-    // the wedding designs in full; the other groups have their own page (#/letters) and a card that links to it
+    // the wedding designs in full (tagged for the filter chips); the other groups have their own page (#/letters) and a card that links to it
+    const tagged = id => { const c = designCard(id); if (TBI_CATS[id]) c.dataset.category = TBI_CATS[id]; return c; };
     const sections = groups.map(x => x.g === WEDDING
-      ? el('section', { class: 'grp' }, el('h2', {}, x.g), el('div', { class: 'cards' }, x.ids.map(designCard)))
+      ? el('section', { class: 'grp' }, el('h2', {}, x.g), el('div', { class: 'cards' }, x.ids.map(tagged)))
       : moreDesignsCard(x));
     const toTop = () => el('a', { class: 'lp-btn', href: '#lp-collection', onclick: lpGo('#lp-collection') }, 'Choose a design');
 
     app().textContent = '';
-    app().append(el('div', { class: 'lp' },
+    app().append(el('div', { class: 'lp lp-inv' },
       tbHeader('invitations'),
+      invHero(),
+      invMarquee(),
 
-      el('section', { class: 'lp-coll lp-page', id: 'lp-collection' }, el('div', { class: 'lp-panel' },
-        el('a', { class: 'lp-back', href: '#/' }, '← Home'),
-        el('h1', { class: 'lp-h2', html: 'Digital Wedding <b>Invitations</b>' }),
-        el('p', { class: 'lp-page-lead' }, 'Pick a design, add your names, dates, venues, photos and a song, then share one link on WhatsApp. Free to create and preview.'),
-        sections)),
+      el('section', { class: 'lp-coll lp-page', id: 'lp-collection' }, el('div', { class: 'lp-panel' }, sections)),
 
-      el('section', { class: 'lp-steps', id: 'lp-how' }, el('div', { class: 'lp-in' },
-        [['Choose a Template', 'Pick a wedding, birthday or letter design you love.'], ['Personalise', 'Add your names, words, colours and a song.'], ['Add Event Details', 'Enter venues, dates, timings, photos and notes.'], ['Share Instantly', 'Publish and send one link on WhatsApp, email or social media.']]
-          .map(([t, d], i) => el('div', {}, el('span', { class: 'ic', html: LP_ICON['step' + (i + 1)] }, el('em', {}, '0' + (i + 1))), el('h3', {}, t), el('p', {}, d))))),
-
-      el('section', { class: 'lp-sec lp-split' }, el('div', { class: 'lp-in' },
-        el('div', {}, el('h2', { class: 'lp-h2 left', html: 'Features That<br>Make Your <b>Invitations</b><br>Truly Unforgettable' }),
-          el('p', { class: 'lp-p' }, 'Make your day unforgettable with interactive invitation features. From the couple\'s profiles to live streaming, everything brings your celebration closer to your guests, wherever they are.'),
-          lpChecks(['Bride and groom profiles', 'Photo gallery', 'Venue location maps', 'Event date countdown', 'RSVP and wishes on WhatsApp', 'YouTube video or live stream', 'Background music', 'Easy social sharing']), toTop()),
-        el('div', { class: 'lp-devs' }, el('div', { class: 'lp-circle blue' }), lpDevice('tab', 'celestial'), lpDevice('ph', 'wedding-hindu')))),
-
-      el('section', { class: 'lp-sec lp-split rev' }, el('div', { class: 'lp-in' },
-        el('div', { class: 'lp-devs' }, el('div', { class: 'lp-circle pink' }), lpDevice('tab', 'wedding'), lpDevice('ph', 'birthday')),
-        el('div', {}, el('h2', { class: 'lp-h2 left', html: 'Reasons to Go<br>Digital with <b>Tales &amp; Tidings</b>' }),
-          el('p', { class: 'lp-p' }, 'Digital invitations are the modern, simple way to announce your day. They save time and money, and reach every guest instantly. With music, wishes and maps, your invite becomes more than a card: it is a little celebration of its own.'),
-          lpChecks(['Eco-friendly and paperless', 'No printing or postage costs', 'Easy to share on WhatsApp and social media', 'Guests can reply and send wishes instantly', 'Fully customisable with photos, music and themes']), toTop()))),
+      invSteps(),
+      invStack(),
+      invBento(),
+      invReel(),
 
       el('section', { class: 'lp-sec', id: 'lp-inv-faq' }, el('div', { class: 'lp-in narrow' }, lpH2('Invitation', '', '<b>Questions</b>'),
         lpFaq(FAQ.slice(0, 6)),
@@ -574,6 +725,8 @@
 
       TB() ? TB().footer({ base: '' }) : null));
     lpMotion();
+    const invStop = initInvitationsPage();
+    teardown = () => { invStop(); lpTimers.forEach(clearInterval); lpTimers = []; if (lpObs) { lpObs.disconnect(); lpObs = null; } };
   }
 
   /* landing page motion: things fade up as they scroll in (siblings one after another) and the numbers count up */
@@ -692,18 +845,66 @@
     if (pages.length) list.append(el('h2', { class: 'dash-sub' }, 'Published'), ...pages.map(p => dashRow(p)));
   }
 
+  /* ---------------- asking to publish ----------------
+     Pages wait for the site owner before guests can open them (supabase/setup.sql). The maker leaves a name and a WhatsApp
+     number (saved on the page, for the admin page), then sends the owner a WhatsApp message with the page's details.
+     pg: { id, key, title, design, status }; show(...nodes) fills the dialog, close() shuts it. */
+  const CONTACT_LS = 'ks.contact';
+  function publishAsk(pg, show, close) {
+    const link = B.pageLink(pg.id);
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem(CONTACT_LS) || '{}') || {}; } catch (_) {}
+    if (pg.status === 'off') return show(el('h2', {}, 'Saved'), el('p', {}, 'This page is offline right now, so guests cannot open it. Message us if you would like it back.'),
+      el('div', { class: 'dact' }, el('a', { class: 'btn primary', href: waHref('Hello Tales & Tidings! My page ' + pg.id + ' is offline. Could you put it back?'), target: '_blank', rel: 'noopener' }, 'Message us on WhatsApp'),
+        el('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Close')));
+    const name = el('input', { type: 'text', id: 'pa-name', autocomplete: 'name', maxlength: '80', required: true, value: saved.name || '' });
+    const phone = el('input', { type: 'tel', id: 'pa-phone', autocomplete: 'tel', inputmode: 'tel', maxlength: '20', required: true, placeholder: '+91 98765 43210', value: saved.phone || '' });
+    const err = el('p', { class: 'err', role: 'alert' }), send = el('button', { class: 'btn primary', type: 'submit' }, 'Continue');
+    show(el('h2', {}, 'Saved ✨ One last step'),
+      el('p', {}, 'Your invitation is saved and you can preview it any time. We publish every invitation personally: send us a message and we will make it live, and help with anything you would like changed or made more personal.'),
+      el('form', { class: 'pub-form', novalidate: true, onsubmit: async e => {
+        e.preventDefault(); err.textContent = '';
+        const n = name.value.trim(), ph = phone.value.trim();
+        if (!n) { err.textContent = 'Please type your name.'; return name.focus(); }
+        if (!/^[0-9+ ()-]{8,20}$/.test(ph) || ph.replace(/\D/g, '').length < 8) { err.textContent = 'Please type a phone number we can WhatsApp.'; return phone.focus(); }
+        send.disabled = true; send.textContent = 'Sending…';
+        try { await B.requestPublish(pg.id, pg.key, n, ph); }
+        catch (x) { err.textContent = x.message || 'That did not work. Please try again.'; send.disabled = false; send.textContent = 'Continue'; return; }
+        try { localStorage.setItem(CONTACT_LS, JSON.stringify({ name: n, phone: ph })); } catch (_) {}
+        const msg = 'Hello Tales & Tidings! I would like to publish my invitation.\nName: ' + n + '\nDesign: ' + (pg.design || '') + (pg.title ? '\nTitle: ' + pg.title : '') + '\nPage code: ' + pg.id + '\nPreview: ' + link;
+        show(el('h2', {}, 'Nearly there'), el('p', {}, 'Tap below to send us the message on WhatsApp. We will reply to talk about publishing it and any changes you would like.'),
+          el('div', { class: 'dact' },
+            el('a', { class: 'btn primary', href: waHref(msg), target: '_blank', rel: 'noopener' }, 'Open WhatsApp'),
+            el('a', { class: 'btn', href: link, target: '_blank', rel: 'noopener' }, 'Preview it'),
+            el('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Done')),
+          el('p', { class: 'help', style: 'margin-top:14px' }, 'Until it is published, only you can open the preview link. You can keep editing in the meantime.'));
+      } },
+        el('label', { for: 'pa-name' }, 'Your name'), name,
+        el('label', { for: 'pa-phone' }, 'Your WhatsApp number'), phone,
+        err,
+        el('div', { class: 'dact' }, send, el('a', { class: 'btn', href: link, target: '_blank', rel: 'noopener' }, 'Preview it'), el('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Later'))));
+    setTimeout(() => (name.value ? phone : name).focus(), 50);
+  }
+  // the same, in its own window (from the dashboard)
+  function publishAskDialog(pg) {
+    const ov = el('div', { class: 'ov' }), dlg = el('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true' }); ov.append(dlg); document.body.append(ov);
+    publishAsk(pg, (...kids) => { dlg.textContent = ''; dlg.append(...kids); }, () => ov.remove());
+  }
+
   function dashRow(p, isDraft) {
     const d = p.data || {}, T = KS.templates[d.t];
     let title = ''; try { title = T && T.title ? T.title(d.d || {}) : ''; } catch (_) {}
     const link = B.pageLink(p.id), day = x => new Date(x).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
     const row = el('div', { class: 'dash-row' },
       el('div', { class: 'dash-thumb', html: (T && T.thumb) || '' }),
-      el('div', { class: 'dash-info' }, el('b', {}, title || (T ? T.name : 'Untitled')),
+      el('div', { class: 'dash-info' }, el('b', {}, title || (T ? T.name : 'Untitled'),
+          !isDraft && p.status === 'pending' ? el('span', { class: 'dash-badge wait' }, p.requested_at ? 'Waiting to be published' : 'Not published yet') : null,
+          !isDraft && p.status === 'off' ? el('span', { class: 'dash-badge off' }, 'Offline') : null),
         el('small', {}, (T ? T.name : d.t || '') + (isDraft ? ' · saved ' : ' · updated ') + day(p.updated_at) + (p.updated_at !== p.created_at ? ' · started ' + day(p.created_at) : ''))),
       el('div', { class: 'dash-act' },
         isDraft ? el('a', { class: 'btn primary', href: '#/draft/' + p.id }, 'Continue') : [
           el('a', { class: 'btn primary', href: '#/edit/' + p.id }, 'Edit'),
-          el('a', { class: 'btn', href: link, target: '_blank', rel: 'noopener' }, 'View'),
+          p.status === 'pending' ? el('button', { class: 'btn', type: 'button', onclick: () => publishAskDialog({ id: p.id, key: '', title, design: T ? T.name : '', status: p.status }) }, 'Ask to publish') : null,
+          el('a', { class: 'btn', href: link, target: '_blank', rel: 'noopener' }, p.status === 'live' || !p.status ? 'View' : 'Preview'),
           el('button', { class: 'btn', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); u.toast('Link copied'); } catch (_) { u.toast(link); } } }, 'Copy link')],
         el('button', { class: 'link danger', type: 'button', onclick: async () => {
           if (!confirm(isDraft ? 'Delete this draft and its photos? This cannot be undone.' : 'Delete "' + (title || 'this page') + '" and its photos and songs? The link will stop working for everyone. This cannot be undone.')) return;
@@ -894,7 +1095,8 @@
       clearTimeout(saveT);
       for (let i = 0; saving && i < 150; i++) await new Promise(r => setTimeout(r, 100)); // let a draft save finish first
       const bar = el('i'), msg = el('p', {}, 'Getting things ready…');
-      show(el('h2', {}, editing ? 'Saving your page…' : 'Publishing…'), msg, el('div', { class: 'bar' }, bar));
+      show(el('h2', {}, editing ? 'Saving your page…' : 'Saving your invitation…'), msg, el('div', { class: 'bar' }, bar));
+      const wasNew = !editing;
       try {
         const id = editing ? editing.id : B.newId(), key = editing ? editing.key : B.newKey();
         const out = await B.uploadBlobs(payload, id, (d, n) => { msg.textContent = n ? 'Uploading photos and music (' + d + ' of ' + n + ')…' : 'Saving…'; bar.style.width = (n ? Math.round(d / n * 80) : 30) + '%'; });
@@ -912,8 +1114,11 @@
         Object.keys(out.d).forEach(k => { if (JSON.stringify(out.d[k]) !== JSON.stringify(data[k]) && hasBlobs(data[k])) data[k] = out.d[k]; });
         if (out.m && out.m.src && u.isBlobUrl(music.src)) music.src = out.m.src;
         const link = B.pageLink(id);
+        // new pages wait for the site owner: ask to publish. Saved changes to a live page show straight away.
+        const st = wasNew ? 'pending' : (editing.status || 'live'); editing.status = st;
+        if (st !== 'live') { let title = ''; try { title = T.title ? T.title(out.d) : ''; } catch (_) {} return publishAsk({ id, key, title, design: T.name, status: st }, show, close); }
         const box = el('input', { type: 'text', readonly: true, value: link, 'aria-label': 'Your link' }); box.addEventListener('focus', () => box.select());
-        show(el('h2', {}, 'It is live ✨'), el('p', {}, 'Send this link to anyone. It opens on any phone or computer.'),
+        show(el('h2', {}, 'Changes saved ✨'), el('p', {}, 'Your invitation is live, so guests see the changes straight away. Send this link to anyone. It opens on any phone or computer.'),
           el('div', { class: 'linkbox' }, box, el('button', { class: 'btn primary', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); u.toast('Link copied'); } catch (_) { box.select(); u.toast('Press Cmd/Ctrl+C to copy'); } } }, 'Copy')),
           el('div', { class: 'dact' },
             el('a', { class: 'btn', href: link, target: '_blank', rel: 'noopener' }, 'Open it'),
@@ -955,7 +1160,8 @@
     if (h[0] === 'edit' && h[1]) {
       const rec = B.myPages().find(p => p.id === h[1]);
       if (!rec && !B.signedIn()) { u.toast('Sign in to edit your pages.'); location.hash = '#/account'; return; }
-      try { const page = await B.getPage(h[1]); if (!page) throw new Error('missing'); return editor(page.t, { id: h[1], key: rec ? rec.key : '', page }); }
+      try { const mine = await B.getMyPage(h[1], rec ? rec.key : ''); if (!mine || !mine.page || !mine.page.t) throw new Error('missing');
+        return editor(mine.page.t, { id: h[1], key: rec ? rec.key : '', page: mine.page, status: mine.status }); }
       catch (_) { u.toast('Could not load that page right now.'); location.hash = B.signedIn() ? '#/account' : '#/'; return; }
     }
     home();
