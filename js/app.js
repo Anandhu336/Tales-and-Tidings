@@ -373,7 +373,7 @@
     el('div', { class: 'lp-more-txt' }, el('small', {}, x.ids.length + ' designs'), el('h3', {}, x.g || 'More designs'),
       el('p', {}, 'Love letters, date asks, sorry notes, little quests and birthday pages.'), el('span', { class: 'go' }, 'Browse them →')));
   const tbHeader = active => TB() ? TB().header({ base: '', active,
-    account: B.configured() ? { label: B.signedIn() ? 'My dashboard' : 'Sign in' } : false, cta: { href: '#/invitations', label: 'Create an invitation' } }) : null;
+    account: false, cta: { href: '#/invitations', label: 'Create an invitation' } }) : null;
 
   /* ---------------- letters and birthdays: their own page (#/letters) ---------------- */
   function lettersPage() {
@@ -408,7 +408,7 @@
     ['Do my guests need to sign up or install anything?', 'No. Guests just tap the link. There is nothing to download and no account to create.'],
     ['Can guests reply or send wishes?', 'Yes. Wedding designs include an RSVP form and a "Send Greetings" button. Replies arrive on your WhatsApp.'],
     ['Can I add music, a video or a live stream?', 'Yes. Pick one of our songs, upload your own or paste a YouTube link. Wedding designs also take a YouTube video and a live-stream link.'],
-    ['Can I edit it after publishing?', 'Yes. Create a free account and every page you make is saved to your dashboard. Sign in from any phone or computer, open a page, change anything and save. Once it is live, your changes show straight away and the link stays the same.'],
+    ['Can I edit it after publishing?', 'Yes. On the phone or computer you made it on, open it from “Your pages” on the home page, change anything and save. Once it is live, your changes show straight away and the link stays the same. On a different device? Message us on WhatsApp and we will help.'],
     ['Do you make wedding bouquets too?', 'Yes. Blooms by Bincy, our bouquet studio in Adimali, Idukki, handmakes bridal, cascade and round bouquets, bridesmaid bouquets, flower girl baskets and baptism sets. Each one is made to order in your colours.'],
     ['Can I get my invitation and bouquets together?', 'Yes. Ask about a wedding package: we set up your digital invitation and match the bride’s and bridesmaids’ bouquets to its colours. Message us on WhatsApp with your wedding date.']
   ];
@@ -531,7 +531,7 @@
       packagesSection(),
 
       mine.length ? el('section', { class: 'lp-sec mine', id: 'lp-mine' }, el('div', { class: 'lp-in' }, el('h2', { class: 'lp-h2' }, 'Your pages'),
-        B.configured() ? el('p', { class: 'help top' }, 'These are saved in this browser only. ', el('a', { href: '#/account' }, 'Create a free account'), ' to keep them safe and edit them from any device.') : null,
+        B.signedIn() ? null : el('p', { class: 'help top' }, 'These are saved in this browser. To change one from a different phone, message us on WhatsApp.'),
         mine.map(p => myRow(p)))) : null,
 
       reviewsSection(lpH2),
@@ -876,7 +876,7 @@
             el('a', { class: 'btn primary', href: waHref(msg), target: '_blank', rel: 'noopener' }, 'Open WhatsApp'),
             el('a', { class: 'btn', href: link, target: '_blank', rel: 'noopener' }, 'Preview it'),
             el('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Done')),
-          el('p', { class: 'help', style: 'margin-top:14px' }, 'Until it is published, only you can open the preview link. You can keep editing in the meantime.'));
+          el('p', { class: 'help', style: 'margin-top:14px' }, 'Until it is published, only you can open the preview link. You can keep editing in the meantime, on any device: tap “My edit link” in the editor to send yourself your private edit link.'));
       } },
         el('label', { for: 'pa-name' }, 'Your name'), name,
         el('label', { for: 'pa-phone' }, 'Your WhatsApp number'), phone,
@@ -947,7 +947,11 @@
 
     const blankMusic = () => Object.assign({ type: 'none', id: '', src: '', name: '' }, u.clone(T.defaultMusic || {}));
     const draftKey = 'ks.draft.' + T.id;
-    const cloud = !editing && B.configured() && B.signedIn(); // signed in: drafts (with photos and songs) are saved to the account
+    /* New invitations save themselves to the database (as a page that is not published yet) a moment after the first change,
+       so nothing is lost and the maker can carry on from any device with the private edit link. Only the admin makes it live.
+       Older account drafts (#/draft/...) keep saving as drafts. */
+    const autoPage = !draft && B.configured();
+    const cloud = !editing && !autoPage && B.configured() && B.signedIn(); // an older account draft: saved to the account's drafts
     let draftId = draft ? draft.id : '', fromDevice = false;
     let data, music, restored = false;
     if (editing) { data = Object.assign(u.clone(T.sample), editing.page.d || {}); music = Object.assign(blankMusic(), editing.page.m || {}); }
@@ -988,8 +992,52 @@
     };
     addEventListener('message', onMsg);
     /* drafts: saved a moment after each change, to the account when signed in, otherwise to this browser */
-    const status = el('small', {}, editing ? 'editing a published page' : cloud ? (draft ? 'draft saved to your account' : 'draft saves to your account') : 'draft saved on this device');
+    const statusWord = () => editing ? (editing.admin ? 'editing as admin · ' : '') + (editing.status === 'live' ? 'live: press Save changes to update it' : editing.status === 'off' ? 'saved · offline' : 'saved · not published yet')
+      : autoPage ? 'saves automatically' : cloud ? (draft ? 'draft saved to your account' : 'draft saves to your account') : 'draft saved on this device';
+    const status = el('small', {}, statusWord());
     let dirty = false, saving = false, again = false;
+    // autosave to the page itself: always before it is live (a live page changes only when Save changes is pressed)
+    const autoSaving = () => autoPage && !(editing && editing.status === 'live');
+    const payloadNow = () => {
+      const pl = { v: 1, t: T.id, d: u.clone(data), m: u.clone(music) };
+      if (pl.m.type === 'upload' && !pl.m.src) pl.m = { type: 'none' };
+      if (pl.m.type === 'youtube' && !u.youtubeId(pl.m.src)) pl.m = { type: 'none' };
+      if (pl.m.type === 'library' && !KS.trackOf(pl.m.id)) pl.m = { type: 'none' };
+      if (pl.m.type === 'none') pl.m = { type: 'none' };
+      return pl;
+    };
+    const titleNow = d => { try { return T.title ? T.title(d) : ''; } catch (_) { return ''; } };
+    // uploaded photos and songs have permanent addresses now: use them in the editor from here on
+    const keepUploads = out => {
+      Object.keys(out.d).forEach(k => { if (JSON.stringify(out.d[k]) !== JSON.stringify(data[k]) && hasBlobs(data[k])) data[k] = out.d[k]; });
+      if (out.m && out.m.src && u.isBlobUrl(music.src)) music.src = out.m.src;
+    };
+    const savePageData = (id, key, out) => editing && editing.admin ? B.adminUpdatePage(id, out) : B.updatePage(id, key, out);
+    async function savePage() {
+      if (saving) { again = true; return; }
+      saving = true; dirty = false; status.textContent = 'Saving…';
+      try {
+        const pl = payloadNow();
+        if (!editing) {
+          const id = B.newId(), key = B.newKey();
+          const out = await B.uploadBlobs(pl, id);
+          await B.createPage(id, key, out);
+          editing = { id, key, page: out, status: 'pending' };
+          B.rememberPage({ id, key, t: T.id, title: titleNow(out.d) || T.name, created: Date.now() });
+          try { localStorage.removeItem(draftKey); } catch (_) {}
+          if (/^#\/new\//.test(location.hash)) history.replaceState(null, '', '#/edit/' + id);
+          keepUploads(out); linkBtn.hidden = false;
+        } else {
+          const out = await B.uploadBlobs(pl, editing.id);
+          await savePageData(editing.id, editing.key, out);
+          editing.page = out; keepUploads(out);
+          if (editing.key) { const rec = B.myPages().find(x => x.id === editing.id); B.rememberPage(Object.assign({ created: Date.now() }, rec || {}, { id: editing.id, key: editing.key, t: T.id, title: titleNow(out.d) || T.name })); }
+        }
+        status.textContent = statusWord();
+      } catch (e) { dirty = true; status.textContent = 'Not saved yet: ' + (e.message || 'check your connection'); }
+      saving = false;
+      if (again) { again = false; if (autoSaving()) savePage(); }
+    }
     const saveLocal = () => { try { localStorage.setItem(draftKey, JSON.stringify({ d: stripBlobs(data), m: stripBlobs(music) })); } catch (_) {} };
     async function saveCloud() {
       if (saving) { again = true; return; }
@@ -1006,13 +1054,14 @@
       saving = false;
       if (again && !editing) { again = false; saveCloud(); }
     }
-    const saveNow = () => { clearTimeout(saveT); if (!dirty || editing) return; if (cloud) saveCloud(); else { dirty = false; saveLocal(); } };
+    const saveNow = () => { clearTimeout(saveT); if (!dirty) return; if (autoSaving()) return savePage(); if (editing) return; if (cloud) saveCloud(); else { dirty = false; saveLocal(); } };
     const changed = () => {
       clearTimeout(timer); timer = setTimeout(send, 220);
-      if (!editing) { dirty = true; clearTimeout(saveT); saveT = setTimeout(saveNow, cloud ? 1500 : 700); }
+      if (autoSaving() || !editing) { dirty = true; clearTimeout(saveT); saveT = setTimeout(saveNow, autoSaving() || cloud ? 1500 : 700); }
     };
-    const onLeave = e => { if (cloud && (dirty || saving)) { saveNow(); e.preventDefault(); e.returnValue = ''; } };
+    const onLeave = e => { if ((cloud || autoSaving()) && (dirty || saving)) { saveNow(); e.preventDefault(); e.returnValue = ''; } };
     addEventListener('beforeunload', onLeave);
+    if (restored && autoSaving()) { dirty = true; saveT = setTimeout(saveNow, 1500); } // a draft from this browser: save it as a page too
 
     /* layout */
     const formHost = el('div'), musicHost = el('div');
@@ -1027,7 +1076,25 @@
     const tabs = el('div', { class: 'tabs', role: 'tablist' }, ['edit', 'preview'].map(t => el('button', { role: 'tab', type: 'button', 'aria-selected': String(t === 'edit'), onclick: e => {
       root.dataset.tab = t; [...tabs.children].forEach(b => b.setAttribute('aria-selected', String(b === e.currentTarget)));
     } }, t === 'edit' ? 'Edit' : 'Preview')));
-    const pubBtn = el('button', { type: 'button', class: 'btn primary', onclick: () => publish() }, editing ? 'Save changes' : 'Publish');
+    const pubBtn = el('button', { type: 'button', class: 'btn primary', onclick: () => publish() }, editing && editing.status === 'live' ? 'Save changes' : editing && editing.admin ? 'Save' : 'Publish');
+    // the private edit link: carry on from any phone or computer (shown once the page is saved, never to the admin)
+    const linkBtn = el('button', { type: 'button', class: 'btn', hidden: !(editing && editing.key && !editing.admin), onclick: () => editLinkDialog() }, '🔗', el('span', { class: 'hide-s' }, ' My edit link'));
+    async function editLinkDialog() {
+      if (dirty || saving) { saveNow(); for (let i = 0; (saving || dirty) && i < 150; i++) await new Promise(r => setTimeout(r, 100)); }
+      if (!editing || !editing.key) return u.toast('Saving your invitation first… try again in a moment.');
+      const link = B.editLink(editing.id, editing.key);
+      const ov = el('div', { class: 'ov' }), close = () => ov.remove();
+      const box = el('input', { type: 'text', readonly: true, value: link, 'aria-label': 'Your private edit link' }); box.addEventListener('focus', () => box.select());
+      ov.append(el('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true' },
+        el('h2', {}, 'Your private edit link'),
+        el('p', {}, 'Open this link on any phone or computer to carry on editing your invitation. Keep it to yourself: anyone with it can change your invitation. Your guests get a different link once it is published.'),
+        el('div', { class: 'linkbox' }, box, el('button', { class: 'btn', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); u.toast('Link copied'); } catch (_) { box.select(); u.toast('Press Cmd/Ctrl+C to copy'); } } }, 'Copy')),
+        el('div', { class: 'dact' },
+          el('a', { class: 'btn primary', href: 'https://wa.me/?text=' + encodeURIComponent('My invitation on Tales & Tidings. Private edit link, do not share: ' + link), target: '_blank', rel: 'noopener' }, 'Send it to my WhatsApp'),
+          el('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Close')),
+        el('p', { class: 'help', style: 'margin-top:14px' }, 'Tip: in WhatsApp, choose “Message yourself” (your own name at the top of the list). Lost the link? Message us and we will send you a new one.')));
+      document.body.append(ov);
+    }
     /* how the editor works: form arranged by page or by topic, tap-to-find, type in the preview. Remembered on this device. */
     const setPanel = el('div', { class: 'edset', hidden: true, role: 'dialog', 'aria-label': 'Editor settings' });
     const drawSettings = () => {
@@ -1051,9 +1118,11 @@
     const root = el('div', { class: 'ed', 'data-tab': 'edit' },
       el('div', { class: 'ed-top' },
         el('button', { type: 'button', class: 'btn ghost', onclick: () => {
-          if (editing ? confirm('Leave the editor? Changes you have not saved will be lost.') : cloud || confirm('Leave the editor? Your work is saved as a draft on this device (photos and songs will need adding again).')) location.hash = B.signedIn() ? '#/account' : '#/';
+          const leave = () => { location.hash = editing && editing.admin ? '#/' : B.signedIn() ? '#/account' : '#/'; };
+          if (autoSaving() && editing) { saveNow(); return leave(); } // saved already (and any last change goes now)
+          if (editing ? confirm('Leave the editor? Changes you have not saved will be lost.') : cloud || autoPage || confirm('Leave the editor? Your work is saved as a draft on this device (photos and songs will need adding again).')) leave();
         } }, '← Back'),
-        el('div', { class: 'ttl' }, T.name, status), tabs, el('div', { class: 'edset-wrap' }, setBtn, setPanel), pubBtn),
+        el('div', { class: 'ttl' }, T.name, status), tabs, el('div', { class: 'edset-wrap' }, setBtn, setPanel), linkBtn, pubBtn),
       el('div', { class: 'ed-main' },
         el('div', { class: 'ed-form' },
           restored || draft ? el('div', { class: 'draftbar' }, el('span', {}, draft ? 'Carrying on with your draft.' : 'Restored your last draft.'), el('button', { class: 'link', type: 'button', onclick: () => {
@@ -1086,14 +1155,9 @@
         return show(el('h2', {}, 'One setup step left'), el('p', {}, 'Publishing needs a free Supabase project to store your page, photos and song. It takes about five minutes.'),
           el('p', { html: 'Open <code>SETUP.md</code> in your project folder and follow the steps, then come back. Your draft is saved.' }), el('div', { class: 'dact' }, el('button', { class: 'btn primary', type: 'button', onclick: close }, 'OK')));
       }
-      const payload = { v: 1, t: T.id, d: u.clone(data), m: u.clone(music) };
-      if (payload.m.type === 'upload' && !payload.m.src) payload.m = { type: 'none' };
-      if (payload.m.type === 'youtube' && !u.youtubeId(payload.m.src)) payload.m = { type: 'none' };
-      if (payload.m.type === 'library' && !KS.trackOf(payload.m.id)) payload.m = { type: 'none' };
-      if (payload.m.type === 'none') payload.m = { type: 'none' };
-
       clearTimeout(saveT);
       for (let i = 0; saving && i < 150; i++) await new Promise(r => setTimeout(r, 100)); // let a draft save finish first
+      const payload = payloadNow();
       const bar = el('i'), msg = el('p', {}, 'Getting things ready…');
       show(el('h2', {}, editing ? 'Saving your page…' : 'Saving your invitation…'), msg, el('div', { class: 'bar' }, bar));
       const wasNew = !editing;
@@ -1102,7 +1166,8 @@
         const out = await B.uploadBlobs(payload, id, (d, n) => { msg.textContent = n ? 'Uploading photos and music (' + d + ' of ' + n + ')…' : 'Saving…'; bar.style.width = (n ? Math.round(d / n * 80) : 30) + '%'; });
         if (JSON.stringify(out).length > 280000) throw new Error('There is too much text on this page. Try shortening it.');
         msg.textContent = 'Saving…'; bar.style.width = '92%';
-        if (editing) await B.updatePage(id, key, out); else await B.createPage(id, key, out);
+        if (editing) await savePageData(id, key, out); else await B.createPage(id, key, out);
+        dirty = false;
         bar.style.width = '100%';
         if (key) B.rememberPage({ id, key, t: T.id, title: T.title ? T.title(out.d) : T.name, created: Date.now(), claimed: B.signedIn() ? B.user().id : undefined });
         if (!editing) {
@@ -1116,7 +1181,10 @@
         const link = B.pageLink(id);
         // new pages wait for the site owner: ask to publish. Saved changes to a live page show straight away.
         const st = wasNew ? 'pending' : (editing.status || 'live'); editing.status = st;
-        if (st !== 'live') { let title = ''; try { title = T.title ? T.title(out.d) : ''; } catch (_) {} return publishAsk({ id, key, title, design: T.name, status: st }, show, close); }
+        if (editing.admin) return show(el('h2', {}, 'Saved'), el('p', {}, st === 'live' ? 'The invitation is live, so guests see the changes straight away.' : 'Saved. Guests cannot open it until you make it live on the admin page.'),
+          el('div', { class: 'dact' }, el('a', { class: 'btn', href: link, target: '_blank', rel: 'noopener' }, st === 'live' ? 'Open it' : 'Preview it'), el('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Keep editing')));
+        linkBtn.hidden = false;
+        if (st !== 'live') return publishAsk({ id, key, title: titleNow(out.d), design: T.name, status: st }, show, close);
         const box = el('input', { type: 'text', readonly: true, value: link, 'aria-label': 'Your link' }); box.addEventListener('focus', () => box.select());
         show(el('h2', {}, 'Changes saved ✨'), el('p', {}, 'Your invitation is live, so guests see the changes straight away. Send this link to anyone. It opens on any phone or computer.'),
           el('div', { class: 'linkbox' }, box, el('button', { class: 'btn primary', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); u.toast('Link copied'); } catch (_) { box.select(); u.toast('Press Cmd/Ctrl+C to copy'); } } }, 'Copy')),
@@ -1126,7 +1194,7 @@
             el('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Keep editing'),
             el('button', { class: 'btn ghost', type: 'button', onclick: () => { close(); location.hash = B.signedIn() ? '#/account' : '#/'; } }, 'Done')),
           B.signedIn() ? el('p', { class: 'help', style: 'margin-top:14px' }, 'Saved to your account. Change it any time from your dashboard, on any device.')
-            : el('p', { class: 'help', style: 'margin-top:14px' }, 'To edit it later from any device, ', el('a', { href: '#/account', target: '_blank', rel: 'noopener' }, 'create a free account'), '. This page moves into it automatically. Without an account, you can only edit it from this browser.'));
+            : el('p', { class: 'help', style: 'margin-top:14px' }, 'You can change it any time from this browser: open it from “Your pages” on the home page.'));
       } catch (e) {
         show(el('h2', {}, 'That did not work'), el('p', { class: 'err' }, e.message || 'Something went wrong.'), el('p', {}, 'Your work is still here. Check your connection and try again.'),
           el('div', { class: 'dact' }, el('button', { class: 'btn primary', type: 'button', onclick: () => { close(); publish(); } }, 'Try again'), el('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Close')));
@@ -1157,11 +1225,25 @@
       try { const d = await B.getDraft(h[1]); if (!d || !KS.templates[d.t]) throw new Error('missing'); return editor(d.t, null, { id: h[1], data: d }); }
       catch (_) { u.toast('Could not open that draft.'); location.hash = '#/account'; return; }
     }
+    if (h[0] === 'edit' && h[1] && h[2]) { // a private edit link (#/edit/ID/KEY): remember it on this device, then edit
+      let mine = null; try { mine = await B.getMyPage(h[1], h[2]); } catch (_) {}
+      history.replaceState(null, '', location.pathname + location.search + '#/edit/' + h[1]); // keep the key out of the address bar
+      if (!mine || !mine.page || !KS.templates[mine.page.t]) { u.toast('This edit link does not work any more. Message us on WhatsApp for a new one.'); location.hash = '#/'; return; }
+      const T0 = KS.templates[mine.page.t], old = B.myPages().find(p => p.id === h[1]);
+      let title = ''; try { title = T0.title ? T0.title(mine.page.d || {}) : ''; } catch (_) {}
+      B.rememberPage(Object.assign({ created: Date.now() }, old || {}, { id: h[1], key: h[2], t: mine.page.t, title: title || T0.name }));
+      return editor(mine.page.t, { id: h[1], key: h[2], page: mine.page, status: mine.status });
+    }
     if (h[0] === 'edit' && h[1]) {
       const rec = B.myPages().find(p => p.id === h[1]);
-      if (!rec && !B.signedIn()) { u.toast('Sign in to edit your pages.'); location.hash = '#/account'; return; }
-      try { const mine = await B.getMyPage(h[1], rec ? rec.key : ''); if (!mine || !mine.page || !mine.page.t) throw new Error('missing');
-        return editor(mine.page.t, { id: h[1], key: rec ? rec.key : '', page: mine.page, status: mine.status }); }
+      if (!rec && !B.signedIn()) { u.toast('This page can only be changed from the phone or computer it was made on. Message us on WhatsApp for help.'); location.hash = '#/'; return; }
+      try {
+        const mine = await B.getMyPage(h[1], rec ? rec.key : '');
+        if (mine && mine.page && mine.page.t) return editor(mine.page.t, { id: h[1], key: rec ? rec.key : '', page: mine.page, status: mine.status });
+        const adm = await B.adminGetPage(h[1]); // the admin, editing a customer's page
+        if (adm && adm.page && adm.page.t) return editor(adm.page.t, { id: h[1], key: '', page: adm.page, status: adm.status, admin: true });
+        throw new Error('missing');
+      }
       catch (_) { u.toast('Could not load that page right now.'); location.hash = B.signedIn() ? '#/account' : '#/'; return; }
     }
     home();

@@ -81,7 +81,7 @@ begin
 end $$;
 
 -- Every page, newest first. p_search matches the page id, the owner's email, the contact's name or number, or any text in the page.
--- p_status: '' (all), 'asked' (waiting, and the maker has asked to publish), 'pending', 'live' or 'off'.
+-- p_status: '' (all), 'asked' (waiting, and the maker has asked to publish), 'draft' (waiting, not asked yet), 'pending', 'live' or 'off'.
 drop function if exists public.admin_pages(text, int, int); -- (it gained the publishing columns)
 create or replace function public.admin_pages(p_search text default '', p_limit int default 30, p_offset int default 0, p_status text default '')
 returns table (id text, data jsonb, owner_email text, created_at timestamptz, updated_at timestamptz, total bigint,
@@ -94,7 +94,8 @@ begin
     select p.id, p.data, u.email::text, p.created_at, p.updated_at, count(*) over (),
            p.status, p.contact_name, p.contact_phone, p.requested_at, p.live_at, p.paid_amount, p.paid_method, p.admin_note
       from public.pages p left join auth.users u on u.id = p.owner
-     where (coalesce(p_status, '') = '' or (p_status = 'asked' and p.status = 'pending' and p.requested_at is not null) or p.status = p_status)
+     where (coalesce(p_status, '') = '' or (p_status = 'asked' and p.status = 'pending' and p.requested_at is not null)
+            or (p_status = 'draft' and p.status = 'pending' and p.requested_at is null) or p.status = p_status)
        and (coalesce(p_search, '') = ''
         or p.id ilike '%' || p_search || '%'
         or u.email ilike '%' || p_search || '%'
@@ -126,6 +127,28 @@ begin
   return (select jsonb_build_object('page', data, 'status', status) from public.pages where id = p_id);
 end $$;
 
+-- The admin edits a customer's page (from the editor, opened from the admin page). Its status does not change.
+create or replace function public.admin_update_page(p_id text, p_data jsonb)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Only admins can do this.'; end if;
+  if pg_column_size(p_data) >= 300000 then raise exception 'page too large'; end if;
+  update public.pages set data = p_data, updated_at = now() where id = p_id;
+  return found;
+end $$;
+
+-- A new private edit link for a customer who lost theirs: the page gets a new secret key (made in the admin's browser)
+-- and the old link stops working.
+create or replace function public.admin_set_edit_key(p_id text, p_key text)
+returns boolean language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_admin() then raise exception 'Only admins can do this.'; end if;
+  if length(coalesce(p_key, '')) < 16 then raise exception 'bad key'; end if;
+  update public.pages set edit_hash = encode(digest(p_key, 'sha256'), 'hex') where id = p_id;
+  return found;
+end $$;
+
+-- Deleting removes the page row for good (there is no bin and no copy kept); the admin page then removes its photos and songs.
 create or replace function public.admin_delete_page(p_id text)
 returns boolean language plpgsql security definer set search_path = public as $$
 begin
@@ -138,10 +161,12 @@ revoke all on function public.get_content(text) from public;
 grant execute on function public.get_content(text) to anon, authenticated;
 revoke all on function public.admin_save_content(text, jsonb), public.admin_reset_content(text), public.admin_content_info(text),
   public.admin_stats(), public.admin_pages(text, int, int, text), public.admin_delete_page(text),
-  public.admin_set_page(text, text, numeric, text, text), public.admin_get_page(text) from public, anon;
+  public.admin_set_page(text, text, numeric, text, text), public.admin_get_page(text),
+  public.admin_update_page(text, jsonb), public.admin_set_edit_key(text, text) from public, anon;
 grant execute on function public.admin_save_content(text, jsonb), public.admin_reset_content(text), public.admin_content_info(text),
   public.admin_stats(), public.admin_pages(text, int, int, text), public.admin_delete_page(text),
-  public.admin_set_page(text, text, numeric, text, text), public.admin_get_page(text) to authenticated;
+  public.admin_set_page(text, text, numeric, text, text), public.admin_get_page(text),
+  public.admin_update_page(text, jsonb), public.admin_set_edit_key(text, text) to authenticated;
 
 -- 4. Photos: admins can list and remove any file (to clean up a deleted page's photos and songs) ----
 -- Uploading bouquet photos uses the normal upload rule from setup.sql (they go in media/blooms/).

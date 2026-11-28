@@ -283,3 +283,5 @@ a.adm-stat:hover { border-color: var(--a-gold); transform: translateY(-1px); }
 .adm-inv-grid { display: grid; gap: 12px; }
 @media (min-width: 760px) { .adm-inv-grid { grid-template-columns: 160px 200px 1fr; } }
 .adm-inv-pay select { font: inherit; }
+.adm-inv-link { display: grid; gap: 8px; }
+.adm-inv-link input { font: inherit; font-size: .85rem; padding: .6rem .8rem; border: 1px solid var(--a-line, #e2d8cc); border-radius: 10px; background: #fff; width: 100%; box-sizing: border-box; }

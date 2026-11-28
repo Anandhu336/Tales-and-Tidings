@@ -331,7 +331,7 @@ window.SUITES = async () => {
 
   /* ---------- accounts (a pretend Supabase, so nothing real is touched) ---------- */
   const fakeSupabase = (w, pages, drafts) => {
-    const calls = [], saved = {};
+    const calls = [], saved = {}, made = {}; // made: pages saved to the database (create_page / update_page), by id
     const json = (body, status) => Promise.resolve(new w.Response(body == null ? null : JSON.stringify(body), { status: status || 200, headers: { 'Content-Type': 'application/json' } }));
     w.fetch = (url, opts) => {
       const path = String(url).replace(/^https?:\/\/[^/]+/, ''), auth = ((opts && opts.headers) || {}).Authorization || '';
@@ -343,12 +343,15 @@ window.SUITES = async () => {
       if (path === '/rest/v1/rpc/my_drafts') return json(drafts || []);
       if (path === '/rest/v1/rpc/save_draft') { const b = JSON.parse(opts.body); saved[b.p_id] = b.p_data; return json(true); }
       if (path === '/rest/v1/rpc/get_draft') return json(saved[JSON.parse(opts.body).p_id] || null);
+      if (path === '/rest/v1/rpc/create_page') { const b = JSON.parse(opts.body); made[b.p_id] = { key: b.p_key, data: b.p_data, status: 'pending' }; return json(null); }
+      if (path === '/rest/v1/rpc/update_page') { const b = JSON.parse(opts.body), m = made[b.p_id]; if (!m || m.key !== b.p_key) return json(false); m.data = b.p_data; return json(true); }
+      if (path === '/rest/v1/rpc/get_my_page') { const b = JSON.parse(opts.body), m = made[b.p_id]; return json(m && m.key === b.p_key ? { page: m.data, status: m.status } : null); }
       if (path.startsWith('/storage/v1/object/list/')) return json([{ id: 'f1', name: 'old-photo.jpg' }]);
       if (path.startsWith('/storage/v1/object/media/')) return json({ Key: path });
       if (path === '/storage/v1/object/media' && opts.method === 'DELETE') return json(JSON.parse(opts.body).prefixes.map(n => ({ name: n })));
       return json(null, 404);
     };
-    calls.saved = saved; return calls;
+    calls.saved = saved; calls.made = made; return calls;
   };
   const cleanAccount = w => { ['ks.session', 'ks.pages'].forEach(k => w.localStorage.removeItem(k)); };
 
@@ -389,34 +392,40 @@ window.SUITES = async () => {
     return '1 draft, 2 pages, 1 deleted with its photos';
   });
 
-  add('accounts: a signed-in draft saves to the account with its photo, and opens again', async () => {
+  add('invitations: a new one saves itself (not published), with its photos, and its private edit link opens it on another device', async () => {
     const { w, d } = await H.open('../index.html#/');
     if (!w.KS.backend.configured()) return { skip: 'config.js has no Supabase keys' };
     cleanAccount(w); w.localStorage.removeItem('ks.draft.birthday');
     const calls = fakeSupabase(w, [], []);
-    w.localStorage.setItem('ks.session', JSON.stringify({ access_token: 'tok-1', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'u1', email: 'me@example.com' } }));
     w.location.hash = '#/new/birthday';
     const input = await H.until(() => d.querySelector('.ed-form input[type=text]'), 8000, 'the editor');
-    H.ok(/account/.test(d.querySelector('.ttl small').textContent), 'editor does not say drafts go to the account');
-    // a photo the person just added (as the photo picker does), then a typed change
+    H.ok(/automatically/.test(d.querySelector('.ttl small').textContent), 'editor does not say it saves automatically');
+    // the first change saves it to the database as a page that is not published yet
+    input.value = 'Hello invite'; input.dispatchEvent(new w.Event('input'));
+    await H.until(() => Object.keys(calls.made).length, 6000, 'the page to save itself');
+    const id = Object.keys(calls.made)[0], key = calls.made[id].key;
+    H.ok(JSON.stringify(calls.made[id].data).includes('Hello invite'), 'typed text not in the saved page');
+    await H.until(() => w.location.hash === '#/edit/' + id, 3000, 'the address to change to the page');
+    H.ok(/not published/.test(d.querySelector('.ttl small').textContent), 'editor does not say it is not published yet');
+    // later changes update the same page (with its secret key)
+    const box = d.querySelector('.ed-form input[type=text]');
+    box.value = 'Hello again'; box.dispatchEvent(new w.Event('input'));
+    await H.until(() => JSON.stringify(calls.made[id].data).includes('Hello again'), 6000, 'the change to save');
+    // photos go into the page's own folder
     const blobUrl = w.KS.util.addBlob(new w.Blob(['x'], { type: 'image/jpeg' }), 'jpg', 'me.jpg');
-    input.value = 'Hello draft'; input.dispatchEvent(new w.Event('input'));
-    const saveCall = () => calls.find(c => c.path === '/rest/v1/rpc/save_draft');
-    await H.until(saveCall, 6000, 'the draft to save');
-    const id = (w.location.hash.match(/^#\/draft\/(\w+)$/) || [])[1];
-    H.ok(id && calls.saved[id], 'address did not change to the draft: ' + w.location.hash);
-    H.ok(JSON.stringify(calls.saved[id]).includes('Hello draft'), 'typed text not in the saved draft');
-    // the uploader swaps photos for their online address inside the draft
-    const map = await w.KS.backend.uploadBlobMap({ p: blobUrl }, 'drafts/' + id);
-    H.ok(calls.some(c => c.path.startsWith('/storage/v1/object/media/drafts/' + id + '/')), 'photo not uploaded into the draft folder');
-    const obj = { p: blobUrl }; w.KS.backend.swapUrls(obj, map); H.ok(obj.p.startsWith(w.KS.backend.publicUrl('drafts/')), 'photo address not swapped');
-    // open it again from the dashboard link
-    w.location.hash = '#/account'; await H.until(() => d.querySelector('.dash-head'), 4000, 'the dashboard');
-    w.location.hash = '#/draft/' + id;
-    await H.until(() => d.querySelector('.draftbar') && /Carrying on/.test(d.querySelector('.draftbar').textContent), 6000, 'the draft to open again');
-    w.location.hash = '#/'; await H.sleep(200);
+    await w.KS.backend.uploadBlobMap({ p: blobUrl }, id);
+    H.ok(calls.some(c => c.path.startsWith('/storage/v1/object/media/' + id + '/')), 'photo not uploaded into the page folder');
+    // another device: nothing remembered, then the private edit link
+    const link = w.KS.backend.editLink(id, key);
+    H.ok(link.endsWith('#/edit/' + id + '/' + key), 'edit link looks wrong: ' + link);
+    w.location.hash = '#/'; await H.sleep(300); cleanAccount(w);
+    w.location.hash = '#/edit/' + id + '/' + key;
+    await H.until(() => d.querySelector('.ed-form input[type=text]') && d.querySelector('.ed-form input[type=text]').value === 'Hello again', 8000, 'the edit link to open the page');
+    H.eq(w.location.hash, '#/edit/' + id, 'the secret key should leave the address bar');
+    H.ok(w.KS.backend.myPages().some(p => p.id === id && p.key === key), 'the page is not remembered on this device');
+    w.location.hash = '#/'; await H.sleep(300);
     cleanAccount(w);
-    return 'draft ' + id;
+    return 'page ' + id;
   }, 30000);
 
   add('accounts: an email link signs you in and opens the dashboard', async () => {

@@ -163,6 +163,18 @@
     if (!B.signedIn()) return null;
     try { return (await (await rpc('admin_get_page', { p_id: id })).json()) || null; } catch (_) { return null; }
   };
+  // the admin saves a customer's page (opened in the editor from the admin page)
+  B.adminUpdatePage = async (id, obj) => {
+    if ((await (await rpc('admin_update_page', { p_id: id, p_data: obj })).json()) !== true) throw new Error('That page is no longer there.');
+  };
+  // the admin makes a new private edit link (the old one stops working)
+  B.adminNewEditLink = async id => {
+    const key = B.newKey();
+    if ((await (await rpc('admin_set_edit_key', { p_id: id, p_key: key })).json()) !== true) throw new Error('That page is no longer there.');
+    return B.editLink(id, key);
+  };
+  // the private link that opens a page in the editor on any device (whoever has it can edit, so it is kept private)
+  B.editLink = (id, key) => location.href.split(/[?#]/)[0].replace(/index\.html$/, '').replace(/admin\/$/, '') + '#/edit/' + id + '/' + key;
   // the maker asks the owner to publish: their name and WhatsApp number go on the page, for the admin page
   B.requestPublish = async (id, editKey, name, phone) => {
     const r = await rpc('request_publish', { p_id: id, p_key: editKey || '', p_name: name, p_phone: phone });

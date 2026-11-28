@@ -886,7 +886,8 @@
 
   async function invitations(main) {
     const PER = 30;
-    const VIEWS = [['', 'Waiting', 'pending', 'Pages that are not live yet. Ones whose maker has asked on WhatsApp come first.'],
+    const VIEWS = [['', 'Asked to publish', 'asked', 'The customer has asked on WhatsApp. Check it, agree any payment, and make it live.'],
+      ['progress', 'In progress', 'draft', 'Invitations people are still making. They save themselves as people type; nobody has asked to publish them yet.'],
       ['live', 'Live', 'live', 'Pages guests can open.'], ['off', 'Offline', 'off', 'Pages you took offline. Guests see “not available right now”.'], ['all', 'All', '', 'Every page.']];
     const view = VIEWS.find(v => v[0] === subTab()) || VIEWS[0];
     const q = el('input', { type: 'search', placeholder: 'Names, phone, email or page id', 'aria-label': 'Search invitation pages', enterkeyhint: 'search' });
@@ -902,7 +903,7 @@
         el('form', { class: 'adm-inline adm-search', role: 'search', onsubmit: e => { e.preventDefault(); load(true); } }, q, el('button', { class: 'adm-btn solid', type: 'submit' }, 'Search')),
         count, list, el('div', { class: 'adm-card-foot' }, more)));
     // the counts on the tabs
-    rpc('admin_stats').then(st => { if (st && st.waiting != null) { const a = nav.querySelectorAll('a'); a[0].append(el('span', {}, String(st.waiting))); a[1].append(el('span', {}, String(st.live))); } }).catch(() => {});
+    rpc('admin_stats').then(st => { if (st && st.waiting != null) { const a = nav.querySelectorAll('a'); a[0].append(el('span', {}, String(st.asked))); a[1].append(el('span', {}, String(st.waiting - st.asked))); a[2].append(el('span', {}, String(st.live))); } }).catch(() => {});
 
     const row = p => {
       const d = p.data || {}, link = pageLink(p.id), title = pageTitle(d);
@@ -953,17 +954,36 @@
           paid || p.admin_note ? el('small', { class: 'adm-inv-paid' }, paid ? 'Paid: ' + paid : '', paid && p.admin_note ? ' · ' : '', p.admin_note || '') : null),
         el('div', { class: 'adm-row-act' },
           el('a', Object.assign({ class: 'adm-btn small' }, ext(link)), p.status === 'live' ? 'View' : 'Preview'),
+          el('a', Object.assign({ class: 'adm-btn small' }, ext(new URL(SITE + '#/edit/' + encodeURIComponent(p.id), location.href).href)), 'Edit'),
           p.status !== 'live' ? el('button', { class: 'adm-btn solid small', type: 'button', onclick: () => openPay('live') }, p.status === 'off' ? 'Make live again' : 'Make it live…') : null,
           p.status === 'live' ? el('button', { class: 'adm-btn small', type: 'button', onclick: () => openPay('live') }, 'Payment') : null,
           p.status === 'live' && p.contact_phone ? el('a', { class: 'adm-btn small', href: waTo(p.contact_phone, 'Hello ' + (p.contact_name || '') + '! Your invitation is live 🎉 Send this link to your guests: ' + link), target: '_blank', rel: 'noopener' }, 'Send them the link') : null,
           el('button', { class: 'adm-btn small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); u.toast('Link copied'); } catch (_) { u.toast(link); } } }, 'Copy link'),
           p.status === 'live' ? el('button', { class: 'adm-link', type: 'button', onclick: () => setStatus('off', 'Take “' + title + '” offline? Guests will see “not available right now” until you make it live again.') }, 'Take offline') : null,
+          el('button', { class: 'adm-link', type: 'button', onclick: async () => {
+            if (!confirm('Make a new private edit link for “' + title + '”? The customer’s old edit link will stop working.')) return;
+            try {
+              const edit = await B.adminNewEditLink(p.id);
+              panelBox.replaceChildren(el('div', { class: 'adm-inv-link' },
+                el('b', {}, 'New private edit link'), el('small', { class: 'adm-help' }, 'Send it only to the customer: anyone with it can change the invitation.'),
+                el('input', { type: 'text', readonly: true, value: edit, onfocus: e => e.target.select() }),
+                el('div', { class: 'adm-row-act' },
+                  el('button', { class: 'adm-btn small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(edit); u.toast('Link copied'); } catch (_) { u.toast(edit); } } }, 'Copy'),
+                  p.contact_phone ? el('a', { class: 'adm-btn solid small', href: waTo(p.contact_phone, 'Hello ' + (p.contact_name || '') + '! Here is your new private link to edit your invitation “' + title + '”. Please keep it to yourself: ' + edit), target: '_blank', rel: 'noopener' }, 'Send on WhatsApp') : null,
+                  el('button', { class: 'adm-link', type: 'button', onclick: () => { panelBox.hidden = true; } }, 'Close'))));
+              panelBox.hidden = false;
+            } catch (x) { u.toast(x.message); }
+          } }, 'New edit link'),
+          // deleting is for good (no bin, no copy kept), so it asks twice: a yes, then typing DELETE
           el('button', { class: 'adm-link danger', type: 'button', onclick: async () => {
-            if (!confirm('Delete "' + title + '" (' + p.id + ') and its photos and songs? The link stops working for everyone. This cannot be undone.')) return;
+            if (!confirm('Delete “' + title + '” (' + p.id + ')?\n\nIt is removed from the database for good, with its photos and songs. Nothing is kept, so it cannot be brought back. The link stops working for everyone.')) return;
+            const typed = prompt('Are you sure? Type DELETE (in capitals) to delete “' + title + '” for good.');
+            if (typed === null) return;
+            if (typed.trim() !== 'DELETE') { alert('Not deleted. You need to type DELETE exactly.'); return; }
             try {
               if ((await rpc('admin_delete_page', { p_id: p.id })) !== true) throw new Error('That page was already gone.');
               await B.removeMedia(d, p.id + '/');
-              r.remove(); total--; offset--; count.textContent = total + ' page' + (total === 1 ? '' : 's'); u.toast('Page deleted');
+              r.remove(); total--; offset--; count.textContent = total + ' page' + (total === 1 ? '' : 's'); u.toast('Deleted for good');
             } catch (e) { u.toast(e.message); }
           } }, 'Delete')),
         panelBox);
@@ -978,7 +998,7 @@
         total = rows.length ? Number(rows[0].total) : (reset ? 0 : total);
         offset += rows.length;
         rows.forEach(p => list.append(row(p)));
-        count.textContent = total ? total + ' page' + (total === 1 ? '' : 's') + (q.value.trim() ? ' found' : '') : (q.value.trim() ? 'No pages match “' + q.value.trim() + '”.' : view[0] === '' ? 'Nothing waiting. New pages show here until you make them live.' : 'No pages here yet.');
+        count.textContent = total ? total + ' page' + (total === 1 ? '' : 's') + (q.value.trim() ? ' found' : '') : (q.value.trim() ? 'No pages match “' + q.value.trim() + '”.' : view[0] === '' ? 'Nobody is waiting. When a customer asks to publish, it shows here.' : 'No pages here yet.');
         more.hidden = offset >= total;
       } catch (e) {
         count.textContent = '';

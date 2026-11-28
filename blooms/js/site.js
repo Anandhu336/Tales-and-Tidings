@@ -58,12 +58,10 @@
 
   window.BloomsSite = { waLink, igLink, rupees, orderLink, esc, ASSETS, isUrl, photo, photoSet, photosOf, no, dots, hasPrice, price, productLink, card };
 
-  /* signed in to the invitations side in this browser? then the header says "My dashboard" */
-  const signedIn = () => { try { const s = JSON.parse(localStorage.getItem('ks.session') || 'null'); return !!(s && s.access_token); } catch (_) { return false; } };
 
   function header() {
     const ph = document.getElementById('bb-header'); if (!ph) return;
-    const h = TB.header({ base: '../', active: 'bouquets', account: { label: signedIn() ? 'My dashboard' : 'Sign in' }, cta: false });
+    const h = TB.header({ base: '../', active: 'bouquets', account: false, cta: false });
     const sub = document.createElement('div');
     sub.className = 'bb-sub';
     sub.innerHTML = '<div class="bb-wrap bb-sub-in">' +
