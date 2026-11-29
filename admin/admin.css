@@ -285,3 +285,10 @@ a.adm-stat:hover { border-color: var(--a-gold); transform: translateY(-1px); }
 .adm-inv-pay select { font: inherit; }
 .adm-inv-link { display: grid; gap: 8px; }
 .adm-inv-link input { font: inherit; font-size: .85rem; padding: .6rem .8rem; border: 1px solid var(--a-line, #e2d8cc); border-radius: 10px; background: #fff; width: 100%; box-sizing: border-box; }
+
+/* phones: finger-sized tap areas for small links and tick boxes */
+@media (max-width: 800px), (pointer: coarse) {
+  .adm-panel-link, .adm-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .adm-check { min-height: 44px; align-items: center; }
+  .adm-check input[type=checkbox] { width: 24px; height: 24px; }
+}

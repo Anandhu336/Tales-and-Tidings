@@ -737,11 +737,12 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .tbs-slide.inv .lp-art{align-self:end;margin-bottom:-64px}
 @media (max-width:900px){.tbs-slide.inv{text-align:left}.tbs-slide.inv .lp-art{order:-1;margin:0 auto;width:100%}.tbs-slide.inv .lp-rot{min-height:0}}
 .tbs .lp-rot{font-family:'Fraunces',Georgia,serif;font-weight:300;letter-spacing:-.02em;color:var(--tx)}
-@media (max-width:600px){.tbs-slide.inv .lp-chip{left:56px;top:110px}.tbs-slide.inv .lp-art{height:440px}}
+/* phones: the phone mockup is 480px tall, so its box is 496px (it used to be 440px and the phone hung over the words below) */
+@media (max-width:600px){.tbs-slide.inv .lp-chip{left:56px;top:110px}.tbs-slide.inv .lp-art{height:496px}}
 /* phones: keep the glass badge clear of the arrows, and less empty space under the shorter slides */
 @media (max-width:600px){.tbs-badge{right:52px;padding:10px 14px;gap:10px}.tbs-ico{width:32px;height:32px;font-size:15px}}
-@media (max-width:600px) and (min-width:361px){.tbs-stage{min-height:1000px}}
-@media (max-width:360px){.tbs-stage{min-height:1090px}.tbs-slide.inv .lp-chip{left:50px;top:96px;font-size:13px;padding:8px 12px 8px 8px;gap:10px}.tbs-slide.inv .lp-chip span{width:38px;height:38px}}
+@media (max-width:600px) and (min-width:361px){.tbs-stage{min-height:1056px}}
+@media (max-width:360px){.tbs-stage{min-height:1146px}.tbs-slide.inv .lp-chip{left:50px;top:96px;font-size:13px;padding:8px 12px 8px 8px;gap:10px}.tbs-slide.inv .lp-chip span{width:38px;height:38px}}
 
 /* ===== Invitations page (#/invitations) redesign v2: built by invHero() … invReel() and initInvitationsPage() in js/app.js ===== */
 /* clip, not hidden: hidden makes the page box a scroll container, and then the stacking cards (position:sticky) cannot stick */
@@ -943,3 +944,6 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .dash-badge{display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;font:600 11.5px/1.4 Inter,system-ui,sans-serif;vertical-align:middle;white-space:nowrap}
 .dash-badge.wait{background:#fbefd5;color:#8a5a12}
 .dash-badge.off{background:#eee;color:#555}
+
+/* phones: text links get a finger-sized tap area (44px tall) without changing how they look */
+@media (max-width:800px),(pointer:coarse){.tbs a.tbs-link,.tbi a.tbi-link{display:inline-flex;align-items:center;min-height:44px}}

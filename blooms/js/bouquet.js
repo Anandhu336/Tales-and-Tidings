@@ -78,7 +78,7 @@
       let at = 0;
       const mark = i => {
         at = i; const n = $('bq-at'); if (n) n.textContent = i + 1;
-        thumbs.forEach((t, k) => t.toggleAttribute('aria-current', k === i));
+        thumbs.forEach((t, k) => { if (k === i) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current'); }); // (an empty aria-current reads as "not current")
         const prev = box.querySelector('.bq-arrow.prev'), next = box.querySelector('.bq-arrow.next');
         if (prev) prev.disabled = i === 0; if (next) next.disabled = i === pics.length - 1;
       };

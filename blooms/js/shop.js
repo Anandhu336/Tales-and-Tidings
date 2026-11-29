@@ -57,7 +57,7 @@
         imgs.forEach(img => img.classList.remove('was-on'));
         was.classList.add('was-on'); setTimeout(() => was.classList.remove('was-on'), 1300);
         imgs.forEach((img, k) => { img.classList.toggle('is-on', k === at); img.setAttribute('aria-hidden', String(k !== at)); });
-        nav.querySelectorAll('button').forEach((b, k) => b.toggleAttribute('aria-current', k === at));
+        nav.querySelectorAll('button').forEach((b, k) => { if (k === at) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
       };
       const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
       const start = () => { clearInterval(timer); if (!still) timer = setInterval(() => { if (seen && !document.hidden) show(at + 1); }, 6000); };

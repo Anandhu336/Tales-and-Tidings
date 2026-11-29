@@ -8,6 +8,9 @@
    Only accounts listed in the admins table can use it: supabase/admin.sql and SETUP.md ("The admin page"). */
 (function () {
   'use strict';
+  // never work inside another website's frame (stops "clickjacking": tricking the admin into clicking hidden buttons)
+  try { if (window.top !== window.self && window.top.location.origin !== location.origin) throw 0; }
+  catch (_) { document.documentElement.style.display = 'none'; try { window.top.location = location.href; } catch (__) {} return; }
   const KS = window.KS, B = KS.backend, u = KS.util, el = u.el;
   const root = document.getElementById('adm');
   const BUILT_IN = u.clone(window.BLOOMS || {});

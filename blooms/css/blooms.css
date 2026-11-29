@@ -519,3 +519,10 @@ body.blooms { margin: 0; background: var(--bb-paper); color: var(--bb-ink); font
 .bq-thumbs button { border-radius: 3px; }
 .bq-thumbs button[aria-current] { outline-color: var(--bb-accent); }
 .bb-card-body .bb-price { font-size: .8rem; color: var(--bb-muted); margin: 0 0 .15rem !important; }
+
+/* phones: text links get a finger-sized tap area without changing how they look */
+@media (max-width: 800px), (pointer: coarse) {
+  .bq-crumbs { padding: 6px 0 2px; }
+  .bq-crumbs a, .bb-rev a { display: inline-flex; align-items: center; min-height: 44px; }
+  .bb-announce a { display: inline-flex; align-items: center; min-height: 28px; }
+}
